@@ -563,6 +563,9 @@ export async function build(ctx) {
       }
     }
   }
+  // weathered boulders and fluted ribs on the cliff faces: break the straight strata edges and add
+  // silhouette depth. Render-only (collide false): the surface to stand on is the slab beneath them.
+  await scatterChunks(ctx, detail, body, { rng: ctx.rng('cliff-chunks'), count: ctx.tier.name === 'low' ? 700 : 1700, cols: stratCol, minY: 40, A, cx: 0, cz: 0 })
   // dangling roots near the rim
   {
     const rr = ctx.rng('roots')
@@ -607,6 +610,56 @@ export async function build(ctx) {
   ctx.info.terrainY = terrainY
   ctx.info.pool = pool
   ctx.info.falls = [{ ...GREAT_FALL, name: 'Great Fall' }, ...FALLS]
+}
+
+// Scatter rock chunks over the slab faces of a strataSolid body (cx, cz = its axis).
+async function scatterChunks(ctx, b, body, { rng, count, cols, minY = -1e9, A, cx, cz, rScale = 1 }) {
+  const variants = chunkVariants(6)
+  const rows = body.rows
+  const K = cols.length
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpE = new THREE.Euler()
+  for (let n = 0; n < count; n++) {
+    const k = rng.int(1, K - 2)
+    const jc = body.rowIndex(k, 'c'), jd = body.rowIndex(k, 'd')
+    if (jc < 0 || jd < 0) continue
+    const i = rng.int(0, A - 1)
+    const jf = rng.range(0, jd - jc)
+    const j0 = jc + Math.min(jd - jc - 1, Math.floor(jf)), f = jf - Math.floor(jf)
+    const y = lerp(rows[j0].y[i], rows[j0 + 1].y[i], f), r = lerp(rows[j0].r[i], rows[j0 + 1].r[i], f)
+    if (y < minY) continue // the cloud sea swallows the foot of the cliffs
+    const rib = rng.chance(0.5) // tall fluted ribs and squat boulders
+    const size = (2.6 + Math.pow(rng.next(), 1.8) * 9) * rScale
+    const th = (i / A) * TAU + rng.range(-0.004, 0.004) / rScale
+    const rr = r + size * 0.22
+    tmpP.set(cx + Math.cos(th) * rr, y, cz + Math.sin(th) * rr)
+    tmpE.set(rib ? rng.range(-0.12, 0.12) : rng.range(-0.5, 0.5), -th + rng.range(-0.6, 0.6), rib ? rng.range(-0.12, 0.12) : rng.range(-0.5, 0.5), 'YXZ')
+    tmpQ.setFromEuler(tmpE)
+    if (rib) tmpS.set(size * rng.range(0.45, 0.8), size * rng.range(1.6, 3.2), size * rng.range(0.7, 1.2))
+    else tmpS.set(size * rng.range(0.8, 1.3), size * rng.range(0.5, 0.9), size * rng.range(0.8, 1.3))
+    tmpM.compose(tmpP, tmpQ, tmpS)
+    const c = cols[k].clone().multiplyScalar(rng.range(0.62, 0.95))
+    c.lerp(rockSlate, 0.2 * rng.next())
+    c.lerp(rockDeep, ss(180, 800, Math.max(0, 300 - y)) * 0.85)
+    b.geometry(variants[rng.int(0, variants.length - 1)], { color: [c.r, c.g, c.b], kind: KIND.ROCK, ao: 0.82, rough: 0.95, collide: false, jitter: 0.05 }, tmpM)
+    if (n % 400 === 399) await ctx.yield()
+  }
+}
+
+// Jagged low-poly rock lumps (unit size, flat shaded) used to roughen cliff faces
+function chunkVariants(n) {
+  const out = []
+  for (let v = 0; v < n; v++) {
+    const g = new THREE.IcosahedronGeometry(1, 1)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+      const f = 0.72 + 0.5 * (CN.n3(x * 1.7 + v * 5.3, y * 1.7, z * 1.7) * 0.5 + 0.5) + 0.12 * CN.n3(x * 4.1, y * 4.1 + v, z * 4.1)
+      p.setXYZ(i, x * f, y * f, z * f)
+    }
+    g.computeVertexNormals()
+    out.push(g)
+  }
+  return out
 }
 
 const rockSlate = lin('#4d4a55')
@@ -1090,7 +1143,7 @@ function buildPillars(ctx) {
         return { r: c.r, g: c.g, b: c.b, kind, ao, rough }
       },
     })
-    void body
+    scatterChunks(ctx, b, body, { rng: prng, count: 34, cols, A, cx: pl.x, cz: pl.z, rScale: 0.55 })
     // grassy crown
     b.grid(A, 2, (i, j) => {
       const r = j === 0 ? 0 : j === 1 ? ring0R[i] * 0.55 : ring0R[i]
