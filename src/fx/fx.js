@@ -677,14 +677,15 @@ export function createFX({ ctx, thor, post, camera }) {
   // ================= ribbons =================
   const NR = 34
   const ribs = []
-  function mkRib(slot, life, w0, inten, jitter) {
-    ribs.push({ slot, life, w0, inten, jitter, buf: new Float32Array(NR * 4), n: 0, last: -10, act: false })
+  // maxLen caps a trail in metres: at flight speeds a time-based trail would string through the camera
+  function mkRib(slot, life, w0, inten, jitter, maxLen) {
+    ribs.push({ slot, life, w0, inten, jitter, maxLen, buf: new Float32Array(NR * 4), n: 0, last: -10, act: false })
   }
-  mkRib(RIB0, 0.55, 0.2, 2.3, 0) // hammer
-  mkRib(RIB0 + 1, 0.36, 0.06, 2.8, 0.16) // left hand
-  mkRib(RIB0 + 2, 0.36, 0.06, 2.8, 0.16) // right hand
-  mkRib(RIB0 + 3, 0.32, 0.075, 2.4, 0.12) // left foot
-  mkRib(RIB0 + 4, 0.32, 0.075, 2.4, 0.12) // right foot
+  mkRib(RIB0, 0.55, 0.2, 2.3, 0, 9) // hammer
+  mkRib(RIB0 + 1, 0.36, 0.06, 2.8, 0.16, 4.5) // left hand
+  mkRib(RIB0 + 2, 0.36, 0.06, 2.8, 0.16, 4.5) // right hand
+  mkRib(RIB0 + 3, 0.32, 0.075, 2.4, 0.12, 3.5) // left foot
+  mkRib(RIB0 + 4, 0.32, 0.075, 2.4, 0.12, 3.5) // right foot
   function ribPush(r, x, y, z, on) {
     const b = r.buf
     if (on) {
@@ -699,11 +700,20 @@ export function createFX({ ctx, thor, post, camera }) {
     let n = 0
     while (n < r.n && now - b[n * 4 + 3] < r.life) n++
     r.n = n
+    // drawn length: also cut where the trail passes maxLen metres
+    let draw = n, run = 0
+    for (let i = 1; i < n; i++) {
+      run += Math.hypot(b[i * 4] - b[i * 4 - 4], b[i * 4 + 1] - b[i * 4 - 3], b[i * 4 + 2] - b[i * 4 - 2])
+      if (run > r.maxLen) { draw = i + 1; break }
+    }
+    n = draw
     if (n < 2) { if (r.act) { strips.setN(r.slot, 0); r.act = false } return }
     r.act = true
     const isHammer = r.slot === RIB0
+    let acc = 0
     for (let i = 0; i < n; i++) {
-      const fade = 1 - (now - b[i * 4 + 3]) / r.life
+      if (i > 0) acc += Math.hypot(b[i * 4] - b[i * 4 - 4], b[i * 4 + 1] - b[i * 4 - 3], b[i * 4 + 2] - b[i * 4 - 2])
+      const fade = Math.max(0, Math.min(1 - (now - b[i * 4 + 3]) / r.life, 1 - acc / r.maxLen))
       const hot = isHammer ? 0.55 * fade * fade : (rnd() < 0.04 ? 1 : 0)
       strips.pt(r.slot, i, b[i * 4], b[i * 4 + 1], b[i * 4 + 2], r.w0 * Math.pow(fade, 0.8) * (i === 0 ? 0.6 : 1), r.inten * fade * fade * (r.jitter ? (0.7 + 0.3 * rnd()) : 1), hot)
     }
@@ -818,8 +828,9 @@ export function createFX({ ctx, thor, post, camera }) {
         const al = rr(-1.4, 1.2)
         const col = c > 0.6 && rnd() < 0.3 * c ? GLD : ICE
         P(CH.x + ux * ca + wx * sa + dx * al, CH.y + wy * sa + dy * al, CH.z + uz * ca + wz * sa + dz * al,
-          player.vel.x * 0.92, player.vel.y * 0.92, player.vel.z * 0.92, rr(0.18, 0.4), rr(0.03, 0.06), 0.015, 0, 2.5,
-          col[0], col[1], col[2], 2.4 + 2 * c, 0.05, 0, 1, 0, 0.004)
+          // nearly keeps pace with Thor so it reads as a sheath around him, not a column trailing through the view
+          player.vel.x * 0.97, player.vel.y * 0.97, player.vel.z * 0.97, rr(0.12, 0.26), rr(0.03, 0.06), 0.015, 0, 1.0,
+          col[0], col[1], col[2], 2.4 + 2 * c, 0.05, 1, 1, 0, 0.004)
       }
       blob(CH.x, CH.y, CH.z, 0.05, 0.8 + 0.8 * c, 0.8 + 0.8 * c, 0.4 + 0.5 * c, 0.7, 1, 0.25 + 0.7 * c)
     } else auraAcc = 0

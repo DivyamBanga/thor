@@ -56,7 +56,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   const physics = createPhysics({ collision: ctx.collision, anchors: ctx.anchors, input, getAim: () => rig.aim })
   api.teleport(new THREE.Vector3(START.x, START.y, START.z), START.yaw)
   rig.yaw = START.yaw
-  rig.pitch = -0.26 // over the prow's tip, down onto the city
+  rig.pitch = START.pitch // over the prow's tip, down onto the city
   player.lookYaw = rig.yaw
   player.lookPitch = rig.pitch
   rig.snap()
@@ -224,6 +224,8 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     G.get('uStormEdge').value += (edge - G.get('uStormEdge').value) * (1 - Math.exp(-5 * dt))
     fade += (fadeTarget - fade) * (1 - Math.exp(-3.5 * dt))
     G.get('uFade').value = fade
+    // screen-space pop for bolts and slams; fx owns U.uFlash (world light), the grade gets half of it
+    G.get('uFlash').value = S.reduceMotion ? 0 : U.uFlash.value * 0.5
 
     // shadows follow Thor (or the camera on the title screen)
     const focus = titleBlend > 0.5 ? titleCam.position : player.renderPos

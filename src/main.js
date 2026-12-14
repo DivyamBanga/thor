@@ -69,6 +69,14 @@ async function main() {
 
   const input = new Input(canvas)
 
+  // three keys programs on the bound target's colour space: the scene draws into the composer's
+  // linear buffer, so compile against it (on the canvas we would build sRGB twins nobody uses)
+  async function prewarm() {
+    const prev = renderer.getRenderTarget()
+    renderer.setRenderTarget(post.composer.inputBuffer)
+    try { await renderer.compileAsync(scene, camera) } finally { renderer.setRenderTarget(prev) }
+  }
+
   // ---- build the world ----
   const ctx = createContext({ scene, renderer, tier: R.tier, camera })
   const bootT0 = performance.now()
@@ -86,7 +94,7 @@ async function main() {
   bootMsg.textContent = 'Kindling the runes…'
   let creep = 92
   const creepTimer = setInterval(() => { creep += (99.5 - creep) * 0.06; bootBar.style.width = `${creep.toFixed(1)}%` }, 120)
-  try { await renderer.compileAsync(scene, camera) } catch (e) { console.warn('compileAsync', e) }
+  try { await prewarm() } catch (e) { console.warn('compileAsync', e) }
   clearInterval(creepTimer)
   bootLog('compile')
   bootBar.style.width = '100%'
@@ -107,7 +115,7 @@ async function main() {
     const { createGame } = await import('./game/game.js')
     const g = await createGame({ R, renderer, scene, camera, post, lights, env, ctx, input, timeName })
     bootLog('game')
-    try { await renderer.compileAsync(scene, camera) } catch { /* ignore */ }
+    try { await prewarm() } catch { /* ignore */ }
     bootLog('compile2')
     g.start()
     const bootEl = document.getElementById('boot')

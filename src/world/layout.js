@@ -285,6 +285,7 @@ export const START = {
   y: LANDMARKS.hlidskjalf.pad + LANDMARKS.hlidskjalf.height + 2,
   z: LANDMARKS.hlidskjalf.z + Math.sin(PROW) * 15.5,
   yaw: Math.atan2(-Math.cos(PROW), -Math.sin(PROW)),
+  pitch: -0.26, // camera pitch on spawn and respawn
   prow: PROW,
 }
 
