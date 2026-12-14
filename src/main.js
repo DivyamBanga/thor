@@ -13,6 +13,7 @@ import { createPost } from './render/post.js'
 import { createLighting } from './render/lighting.js'
 import { createSky, createEnvironment } from './render/sky.js'
 import { U, applyPreset } from './render/uniforms.js'
+import { loadSurfaceTextures } from './render/textures.js'
 import { createContext, buildWorld } from './world/index.js'
 import { VIEWS, START } from './world/layout.js'
 import { Input } from './core/input.js'
@@ -82,6 +83,8 @@ async function main() {
 
   // ---- build the world ----
   const ctx = createContext({ scene, renderer, tier: R.tier, camera })
+  // baked surface detail textures decode while the world builds
+  const texLoad = loadSurfaceTextures(renderer, { size: R.tier.name === 'low' ? 512 : 1024 })
   const bootT0 = performance.now()
   const bootLog = (what) => console.info(`[boot] ${what} ${Math.round(performance.now() - bootT0)} ms`)
   await buildWorld(ctx, (p, name) => {
@@ -89,6 +92,7 @@ async function main() {
     bootMsg.textContent = BOOT_MSG[name] || `Raising ${name}…`
   })
 
+  await texLoad
   lights.collectCasters(scene)
 
   if (params.has('anchors')) showAnchors(ctx)

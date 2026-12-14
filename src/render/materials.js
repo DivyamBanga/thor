@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { U } from './uniforms.js'
 import { UNIFORMS_GLSL, NOISE_GLSL, SKY_GLSL, SURFACE_GLSL } from './glsl.js'
+import { TEX } from './textures.js'
 
 // Surface kinds. Stored per vertex in surf.x
 export const KIND = {
@@ -41,6 +42,7 @@ export function worldMaterial(opts = {}) {
   m.userData.uid = ++uid
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U)
+    if (!opts.noDetail) Object.assign(shader.uniforms, TEX)
     patchVertex(shader, opts)
     patchFragment(shader, opts)
   }
@@ -92,18 +94,20 @@ varying vec3 vWorldPos;
 varying vec3 vWorldNormal;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
   int kind = int(vSurf.x + 0.5);
+  float yawq = (vSurf.x - float(kind)) * 2.5; // frame yaw packed by GeoBuilder: quarter turns, -0.5..0.5
   vec3 wN = normalize(vWorldNormal);
   float footprint = length(fwidth(vWorldPos));
   float lod = smoothstep(0.035, 0.22, footprint);
   ${opts.noDetail
-    ? 'SurfaceOut so; so.color = diffuseColor.rgb; so.height = 0.0; so.rough = vSurf.w; so.metal = 0.0; so.glow = 0.0;'
-    : 'SurfaceOut so = surfaceDetail(kind, vWorldPos, wN, diffuseColor.rgb, vSurf.w, lod);'}
+    ? 'SurfaceOut so; so.color = diffuseColor.rgb; so.height = 0.0; so.rough = vSurf.w; so.metal = 0.0; so.glow = 0.0; so.tao = 1.0; so.dn = vec3(0.0);'
+    : 'SurfaceOut so = surfaceDetail(kind, vWorldPos, wN, diffuseColor.rgb, vSurf.w, lod, yawq);'}
   diffuseColor.rgb = so.color;
   ${opts.fragExtra || ''}`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = so.rough;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = so.metal;')
     .replace('#include <normal_fragment_maps>', opts.noDetail ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
-  normal = bumpNormal(-vViewPosition, normal, so.height, 0.045 * (1.0 - lod), faceDirection);`)
+  normal = bumpNormal(-vViewPosition, normal, so.height, 0.045 * (1.0 - lod), faceDirection);
+  normal = normalize(normal + (viewMatrix * vec4(so.dn, 0.0)).xyz * faceDirection);`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   // the faint 'pop' glow on gold, leaves and stone is a daylight choice: at night it outshines the
   // moonlit city, so fade it. PLAIN (lamps, windows, fire) and RUNE glows, and strong glows, stay
@@ -112,7 +116,7 @@ varying vec3 vWorldNormal;`)
   totalEmissiveRadiance += diffuseColor.rgb * (popGlow + so.glow) * uGlowScale;`)
     .replace('#include <aomap_fragment>', `
   {
-    float ao = clamp(vSurf.z, 0.0, 1.0);
+    float ao = clamp(vSurf.z, 0.0, 1.0) * so.tao;
     reflectedLight.indirectDiffuse *= ao;
     reflectedLight.indirectSpecular *= mix(ao, 1.0, 0.25);
     reflectedLight.directDiffuse *= mix(1.0, ao, 0.3);

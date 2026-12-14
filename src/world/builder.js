@@ -66,6 +66,7 @@ export class GeoBuilder {
     this.stack = [new THREE.Matrix4()]
     this.normalStack = [new THREE.Matrix3()]
     this.flip = [false]
+    this.yawStack = [0] // quarter-turn fraction (-0.5..0.5) of the current frame's yaw, packed into surf.x
     this._style = null
     this._yRange = [0, 1]
     this.seed = 1
@@ -92,9 +93,15 @@ export class GeoBuilder {
     this.stack.push(top)
     this.normalStack.push(new THREE.Matrix3().getNormalMatrix(top))
     this.flip.push(top.determinant() < 0)
+    // yaw of the local frame about Y: surface textures are laid out in it (see KIND detail in materials.js).
+    // Frames are box-symmetric, so only the fraction of a quarter turn matters.
+    const e = top.elements
+    const fyaw = Math.hypot(e[0], e[2]) >= Math.hypot(e[8], e[10]) ? Math.atan2(-e[2], e[0]) : Math.atan2(e[8], e[10])
+    const q = fyaw / (Math.PI / 2)
+    this.yawStack.push(q - Math.floor(q + 0.5))
     return this
   }
-  pop() { if (this.stack.length > 1) { this.stack.pop(); this.normalStack.pop(); this.flip.pop() } return this }
+  pop() { if (this.stack.length > 1) { this.stack.pop(); this.normalStack.pop(); this.flip.pop(); this.yawStack.pop() } return this }
 
   // ---- low-level vertex writing ----
   _begin(style, yMin = 0, yMax = 1) {
@@ -126,7 +133,7 @@ export class GeoBuilder {
       ao *= s.aoLow + (1 - s.aoLow) * Math.min(1, Math.max(0, t * 1.6))
     }
     const j = this.surf.n
-    su[j] = s.kind; su[j + 1] = s.glow; su[j + 2] = ao; su[j + 3] = s.rough
+    su[j] = s.kind + 0.4 * this.yawStack[this.yawStack.length - 1]; su[j + 1] = s.glow; su[j + 2] = ao; su[j + 3] = s.rough
     this.surf.n += 4
     return this.vcount++
   }
