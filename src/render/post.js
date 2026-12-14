@@ -5,6 +5,7 @@ import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
   VignetteEffect, SMAAEffect, SMAAPreset, EdgeDetectionMode, Effect, EffectAttribute, BlendFunction,
 } from 'postprocessing'
+import { N8AOPostPass } from 'n8ao'
 
 const SPEED_FRAG = /* glsl */ `
 uniform float uSpeed;
@@ -135,6 +136,27 @@ export function createPost(renderer, scene, camera, tier) {
   const renderPass = new RenderPass(scene, camera)
   composer.addPass(renderPass)
 
+  // Ambient occlusion (N8AO). It reads the float reversed-Z depth of the composer's input buffer and
+  // multiplies contact darkening into the linear HDR colour before bloom and tone mapping.
+  const params = new URLSearchParams(location.search)
+  let ao = null
+  if (tier.ao && params.get('ao') !== '0') {
+    ao = new N8AOPostPass(scene, camera, 1, 1)
+    ao.setDepthTexture(composer.inputBuffer.depthTexture)
+    const c = ao.configuration
+    c.aoRadius = tier.ao.radius
+    c.distanceFalloff = tier.ao.falloff
+    c.intensity = tier.ao.intensity
+    c.aoSamples = tier.ao.samples
+    c.denoiseSamples = tier.ao.denoiseSamples
+    c.denoiseRadius = tier.ao.denoiseRadius
+    c.denoiseIterations = 1
+    c.halfRes = tier.ao.halfRes
+    c.gammaCorrection = false
+    c.screenSpaceRadius = false
+    if (params.has('aodebug')) c.renderMode = +params.get('aodebug')
+    composer.addPass(ao)
+  }
   const speed = new SpeedEffect()
   const bloom = new BloomEffect({
     blendFunction: BlendFunction.ADD,
@@ -162,6 +184,7 @@ export function createPost(renderer, scene, camera, tier) {
   const state = {
     composer,
     bloom,
+    ao,
     speed: S,
     grade: G,
     exposure: 1,
