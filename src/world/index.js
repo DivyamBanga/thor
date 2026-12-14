@@ -19,6 +19,7 @@ export const MODULES = [
   ['landmarks', () => import('./landmarks.js')],
   ['bilskirnir', () => import('./bilskirnir.js')],
   ['nature', () => import('./nature.js')],
+  ['grass', () => import('./grass.js')], // camera-following meadow grass (needs terrain, city)
   ['water', () => import('./water.js')],
   ['bifrost', () => import('./bifrost.js')],
   ['yggdrasil', () => import('./yggdrasil.js')],

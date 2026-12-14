@@ -1086,6 +1086,7 @@ const PILLARS = [
 function buildPillars(ctx) {
   const b = ctx.builder('terrain-pillars')
   const prng = ctx.rng('pillars')
+  const chunkRng = ctx.rng('pillar-chunks') // separate stream: never disturb the pillar layout
   const palette = ['#a08a70', '#8a7662', '#b79f80', '#76675a', '#a88b69'].map(lin)
   const A = 30
   const cosT = new Float32Array(A + 1), sinT = new Float32Array(A + 1)
@@ -1143,7 +1144,7 @@ function buildPillars(ctx) {
         return { r: c.r, g: c.g, b: c.b, kind, ao, rough }
       },
     })
-    scatterChunks(ctx, b, body, { rng: prng, count: 34, cols, A, cx: pl.x, cz: pl.z, rScale: 0.55 })
+    scatterChunks(ctx, b, body, { rng: chunkRng, count: 34, cols, A, cx: pl.x, cz: pl.z, rScale: 0.55 })
     // grassy crown
     b.grid(A, 2, (i, j) => {
       const r = j === 0 ? 0 : j === 1 ? ring0R[i] * 0.55 : ring0R[i]
