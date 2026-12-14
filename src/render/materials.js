@@ -105,7 +105,11 @@ varying vec3 vWorldNormal;`)
     .replace('#include <normal_fragment_maps>', opts.noDetail ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
   normal = bumpNormal(-vViewPosition, normal, so.height, 0.045 * (1.0 - lod), faceDirection);`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * (vSurf.y + so.glow) * uGlowScale;`)
+  // the faint 'pop' glow on gold, leaves and stone is a daylight choice: at night it outshines the
+  // moonlit city, so fade it. PLAIN (lamps, windows, fire) and RUNE glows, and strong glows, stay
+  float pop = (kind == 0 || kind == 9) ? 0.0 : 1.0 - smoothstep(0.55, 0.75, vSurf.y);
+  float popGlow = vSurf.y * (1.0 - 0.85 * uNight * pop);
+  totalEmissiveRadiance += diffuseColor.rgb * (popGlow + so.glow) * uGlowScale;`)
     .replace('#include <aomap_fragment>', `
   {
     float ao = clamp(vSurf.z, 0.0, 1.0);
