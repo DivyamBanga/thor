@@ -140,7 +140,7 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   `modeTime`, `grounded`, `altitude`, `move`, `anchor` (Vector3 or null), `hand` ('L'|'R'),
   `swingPhase`, `release`, `casting`, `castTarget`, `flying`, `boosting`, `diving`, `gliding`, `flyBlend`,
   `bank`, `zipTarget`, `storm`/`stormMax`/`stormLocked`, `flow`, `slamCharge`, `hammerOut`, `hammerPos`,
-  `airTime`, `landImpact`, `frozen`.
+  `airTime`, `landImpact`, `frozen`, `warps` (bumped by every teleport, so views snap rather than tween).
 - `src/game/state.js` → `game`: `screen` (`'title'|'play'|'pause'|'map'|'results'`; the player is frozen
   and the pointer released on every screen but `play`), `trial`, `trials`, `collect`, `saga`, `markers`,
   `objective`, `hudVisible`, `actions` (start, resume, pause, respawn, openMap, setTime, setSetting,

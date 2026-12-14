@@ -84,13 +84,13 @@ export function createLayers(ac, ambOut, sfxOut) {
       const fl = st.flying ? 1 : 0, bo = fl && st.boosting ? 1 : 0
       if (fl) { if (!flyOn) { fly.connect(sfxOut); flyOn = true } flyOffAt = now + 2.4 }
       else if (flyOn && now > flyOffAt) { fly.disconnect(); flyOn = false }
-      const fa = fl * (0.15 + 0.08 * bo + 0.05 * sn)
+      const fa = fl * (0.15 + 0.05 * bo + 0.05 * sn) // boost lifts the roar, but the sustained loop stays under the cast/release cues
       sm(fly.gain, fa, now, fl ? 0.18 : 0.4)
       const ff = (46 + st.speed * 0.32) * (1 + 0.3 * bo)
       for (let i = 0; i < 4; i++) sm(flyOsc[i].frequency, ff * (i < 2 ? 1 : 1.5), now, 0.2)
       sm(flyLp.frequency, 260 + 420 * bo + st.speed * 5, now, 0.2)
       sm(flyNoise.bq.frequency, 650 + st.speed * 7 + 500 * bo, now, 0.2)
-      sm(crack.g.gain, fl * Math.random() * Math.random() * (0.7 + 0.5 * bo), now, 0.012)
+      sm(crack.g.gain, fl * Math.random() * Math.random() * (0.7 + 0.3 * bo), now, 0.012)
 
       // tether hum
       const th = st.tether ? 1 : 0

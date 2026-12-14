@@ -188,12 +188,14 @@ export function createAudio({ camera: initialCamera } = {}) {
     }
     if (ac.state !== 'running') ac.resume().catch(() => {})
   }
-  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { capture: true, passive: true })
-  document.addEventListener('visibilitychange', () => {
+  const UNLOCK_EVS = ['pointerdown', 'keydown', 'touchend']
+  for (const ev of UNLOCK_EVS) window.addEventListener(ev, unlock, { capture: true, passive: true })
+  const onVis = () => {
     if (!ac) return
     if (document.hidden) ac.suspend().catch(() => {})
     else ac.resume().catch(() => {})
-  })
+  }
+  document.addEventListener('visibilitychange', onVis)
 
   function applyMaster(now) {
     const target = muted ? 0 : vol.master * vol.master
@@ -289,6 +291,11 @@ export function createAudio({ camera: initialCamera } = {}) {
       applyMaster(ac.currentTime)
     },
     get context() { return ac },
-    dispose() { off.forEach((f) => f()); if (ac) ac.close() },
+    dispose() {
+      off.forEach((f) => f())
+      for (const ev of UNLOCK_EVS) window.removeEventListener(ev, unlock, { capture: true })
+      document.removeEventListener('visibilitychange', onVis)
+      if (ac) ac.close()
+    },
   }
 }

@@ -123,12 +123,8 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     if (key === 'reduceMotion') rig.reduceMotion = value
     if (key === 'quality') store.set('quality', value)
   }
-  A.startTrial = (id) => {
-    if (objectives) safe(objectives, 'startTrial')(id)
-    faceCheckpoint(game.trial && game.trial.pitch != null ? game.trial.pitch : START.pitch) // ring 0 in view at GO
-    rig.pitchRest = -3 // the grounded idle clamp (after 1.5 s) would pull that aim down during the 3 s countdown
-    A.resume()
-  }
+  A.startTrial = (id) => { if (objectives) safe(objectives, 'startTrial')(id); A.resume() } // the frame loop aims at ring 0
+  let aimedTrial = null
   A.quitTrial = () => {
     if (objectives) safe(objectives, 'quitTrial')()
     if (game.screen === 'results') A.resume() // Exit on the results screen goes back to flying
@@ -223,6 +219,15 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       // drop gameplay presses made in menus (menu keys stay latched for the UI below)
       for (const k of GAMEPLAY) { input.take(k); input.takeReleased(k) }
       player.renderPos.copy(player.pos)
+    }
+
+    // every trial start (menu, flying into a start circle, a respawn restart) faces ring 0 for the countdown
+    if (game.trial && game.trial !== aimedTrial) {
+      aimedTrial = game.trial
+      if (game.trial.state === 'countdown') {
+        faceCheckpoint(game.trial.pitch != null ? game.trial.pitch : START.pitch)
+        rig.pitchRest = -3 // the grounded idle clamp (after 1.5 s) would pull that aim down during the 3 s countdown
+      }
     }
 
     // camera: title orbit blending into the gameplay rig

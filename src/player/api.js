@@ -31,6 +31,7 @@ export const api = {
     player.prevPos.copy(pos)
     player.renderPos.copy(pos)
     player.vel.set(0, 0, 0)
+    player.warps++
     if (yaw !== undefined) player.facing = player.lookYaw = yaw
   },
 }

@@ -1064,7 +1064,7 @@ export function createThor(ctx) {
   const ovW = [0, 0], ovKind = [0, 0], ovTgt = [0, 0]
   const OV = { NONE: 0, ANCHOR: 1, CAST: 2, ZIP: 3, SLAM: 4, TWO: 5 }
   // hammer flight state
-  const ham = { mode: 'held', t: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), last: false, home: 1, swirl: 1 }
+  const ham = { mode: 'held', t: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), last: false, home: 1, swirl: 1, warps: 0, bow: new THREE.Vector3() }
   const hh = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() } // currently held transform
   const hairD = [new THREE.Vector3(0, -1, 0.2).normalize(), new THREE.Vector3(0, -1, 0.2).normalize()]
   const hairV = [new THREE.Vector3(), new THREE.Vector3()]
@@ -1578,14 +1578,22 @@ export function createThor(ctx) {
     hh.quat.copy(q1).multiply(holdQ)
 
     const out = player.hammerOut
-    if (firstFrame) { ham.last = out; ham.t = 1 }
+    if (firstFrame) { ham.last = out; ham.t = 1; ham.warps = player.warps }
     if (out !== ham.last) {
       ham.last = out
       ham.t = 0
       ham.fromPos.copy(ham.pos); ham.fromQuat.copy(ham.quat)
       ham.mode = out ? 'out' : 'ret'
-      if (!out) ham.swirl = -ham.swirl // alternate the bow side each return
+      if (!out) {
+        ham.swirl = -ham.swirl // alternate the bow side each return
+        // the bow's side is fixed for the whole flight (from the moving hand it would flip as the hand passed overhead)
+        ham.bow.subVectors(hh.pos, ham.fromPos).cross(AXY)
+        if (ham.bow.lengthSq() < 1e-6) ham.bow.set(1, 0, 0)
+        ham.bow.normalize()
+      }
     }
+    // a teleport (respawn, trial start) puts the hammer straight back in the fist: no flight across the map, no catch
+    if (player.warps !== ham.warps) { ham.warps = player.warps; if (!out) ham.mode = 'held' }
     ham.t += dt
     if (out) {
       // thrown / hooked: target pose of the hammer
@@ -1629,9 +1637,7 @@ export function createThor(ctx) {
         const k = clamp(ham.t / (0.22 + 0.14 * clamp(dist / 60, 0, 1)), 0, 1)
         if (k < 1) {
           const kk = k * (0.3 + 0.7 * k), a = clamp(dist * 0.2, 0.4, 8)
-          v1.subVectors(hh.pos, ham.fromPos)
-          v2.crossVectors(v1, AXY); if (v2.lengthSq() < 1e-6) v2.set(1, 0, 0)
-          v2.normalize().multiplyScalar(a * ham.swirl) // sideways bow, mirrored per throw
+          v2.copy(ham.bow).multiplyScalar(a * ham.swirl) // sideways bow, mirrored per throw
           v2.y += a * 0.45
           const w0 = (1 - kk) * (1 - kk), w1 = 2 * (1 - kk) * kk, w2 = kk * kk
           ham.pos.set(

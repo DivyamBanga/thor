@@ -925,6 +925,8 @@ export async function build(ctx) {
   let totalTris = 0, meshCount = 0
   const LOD_HI = 320
   // build one InstancedMesh from instance records L[idx..] (stride 9); k scales instance size
+  // per-tree shape jitter, shared by the hi meshes and their far LODs so trees don't pop in width at the swap
+  const jitter = (L, i) => jit.set(0.9 + 0.2 * hash1(i * 0.37 + L[i]), 0.96 + 0.08 * hash1(i * 0.91 + L[i + 2]), 0.9 + 0.2 * hash1(i * 0.53 + L[i + 1]))
   function emit(geo, mat0, cast, L, idxs, k, cull) {
     const mesh = new THREE.InstancedMesh(geo, mat0, idxs.length)
     for (let n = 0; n < idxs.length; n++) {
@@ -934,7 +936,7 @@ export async function build(ctx) {
       q.copy(qy).multiply(ql)
       pos.set(L[i], L[i + 1], L[i + 2])
       scl.setScalar(L[i + 3] * (typeof k === 'function' ? k(i) : k))
-      if (cast) scl.multiply(jit.set(0.9 + 0.2 * hash1(i * 0.37 + L[i]), 0.96 + 0.08 * hash1(i * 0.91 + L[i + 2]), 0.9 + 0.2 * hash1(i * 0.53 + L[i + 1])))
+      if (cast) scl.multiply(jitter(L, i))
       mat.compose(pos, q, scl)
       mesh.setMatrixAt(n, mat)
       col.setRGB(L[i + 6], L[i + 7], L[i + 8], THREE.LinearSRGBColorSpace)
@@ -987,7 +989,7 @@ export async function build(ctx) {
     for (let m = 0; m < n; m++) {
       const [L, i, kk] = e.items[m]
       qy.setFromAxisAngle(AX_Y, L[i + 4]); ql.setFromAxisAngle(AX_Z, -L[i + 5]); q.copy(qy).multiply(ql)
-      pos.set(L[i], L[i + 1], L[i + 2]); scl.setScalar(L[i + 3] * kk); mat.compose(pos, q, scl)
+      pos.set(L[i], L[i + 1], L[i + 2]); scl.setScalar(L[i + 3] * kk).multiply(jitter(L, i)); mat.compose(pos, q, scl)
       mesh.setMatrixAt(m, mat)
       col.setRGB(L[i + 6], L[i + 7], L[i + 8], THREE.LinearSRGBColorSpace)
       mesh.setColorAt(m, col)

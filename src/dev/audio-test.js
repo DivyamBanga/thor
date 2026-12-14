@@ -103,10 +103,12 @@ async function renderBusy() {
   mu.setMood(0.9, 0, 0)
   for (let t = 0; t < dur; t += 0.1) mu.tick(t)
   const L = createLayers(ac, gr.amb, gr.sfx)
-  for (let t = 0; t < dur; t += 0.25) {
+  for (let t = 0; t < dur - 0.25; t += 0.25) {
     const ph = t % 20, flying = ph > 8 && ph < 16
     L.update({ speed: 70 + 40 * Math.sin(t * 0.4), alt: 150, flying, boosting: flying && ph > 11, diving: ph > 16, tether: !flying && ph < 8 }, t, t)
   }
+  // loops connect and disconnect at once, not on the timeline: end on a flying, tethered frame so both stay in the render
+  L.update({ speed: 70, alt: 150, flying: true, boosting: false, diving: false, tether: true }, dur - 0.25, dur - 0.25)
   const sched = [[0.55, 'cast', {}], [0.55, 'attach', { speed: 70 }], [1.7, 'release', { speed: 90, quality: 1, gain: 1 }], [2.6, 'perfect', {}], [2.5, 'bolt', {}],
     [2.5, 'thunder', { dist: 0.2, power: 1, gain: 1.4 }], [6, 'slam', { power: 1 }], [6, 'land', { speed: 60, hard: true }], [3.1, 'ring', { index: 3, total: 8 }],
     [4.3, 'zip', {}], [4.3, 'zipArrive', {}], [5.2, 'jumpBlast', {}], [7, 'boostStart', {}], [3.7, 'bonk', { speed: 70 }], [9, 'apple', {}]]

@@ -57,6 +57,7 @@ export const player = {
   airTime: 0,
   landImpact: 0, // 0..1 set on landing, decays (for squash/shake)
   checkpoint: new THREE.Vector3(),
+  warps: 0, // bumped by every teleport, so views snap instead of tweening across the jump
   frozen: false, // true during title / cutscenes
   preview: null, // THREE.Vector3: the anchor a swing would hook right now (UI shows a marker), or null
   boltTarget: null, // THREE.Vector3: where a lightning bolt would strike right now, or null

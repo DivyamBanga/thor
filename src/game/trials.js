@@ -368,6 +368,9 @@ const fmt = (t) => {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`
 }
 
+// bump when routes are re-laid: a record set on another layout no longer counts
+const ROUTES_V = 2
+
 export function createTrials(ctx, fx, P) {
   const routes = defineRoutes()
   const saved = store.get('trials', {}) || {}
@@ -435,7 +438,7 @@ export function createTrials(ctx, fx, P) {
     // and the pitch that frames ring 0 from the start (the default respawn view looks 29 degrees down)
     const rise = r.rings[0].c.y - (r.startPos.y + 3), run = Math.hypot(r.rings[0].c.x - r.startPos.x, r.rings[0].c.z - r.startPos.z)
     r.pitch = Math.max(-0.5, Math.min(0.6, Math.atan2(rise, run)))
-    r.rec = saved[r.id] || null
+    r.rec = saved[r.id] && saved[r.id].v === ROUTES_V ? saved[r.id] : null
     r.arm = player.pos.distanceTo(r.startPos) > 30
     r.armT = 0
   }
@@ -624,7 +627,7 @@ export function createTrials(ctx, fx, P) {
     const prev = r.rec ? r.rec.best : null
     const newBest = prev == null || t < prev
     if (newBest) {
-      r.rec = { best: t, splits: game.trial.splits.slice() }
+      r.rec = { best: t, splits: game.trial.splits.slice(), v: ROUTES_V }
       saved[r.id] = r.rec
       store.set('trials', saved)
     }

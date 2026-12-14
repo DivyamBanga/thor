@@ -31,7 +31,9 @@ const LEAF_FRAG = /* glsl */ `
     float sA = mix(vnoise3(vWorldPos / exp2(l0) + 5.0), vnoise3(vWorldPos / exp2(l0 + 1.0) + 11.0), lt);
     float nM = vnoise3(vWorldPos * 0.5 + 3.0);
     float n = 0.78 * sA + 0.22 * vnoise3(vWorldPos * 0.11);
-    float edge = n - (rim * 1.25 - 0.2);
+    // leaves the camera brushes through open up (gone within ~6 m), so a mass never fills the view as a flat sheet
+    float thin = 1.0 - smoothstep(4.0, 18.0, distance(cameraPosition, vWorldPos));
+    float edge = n - (rim * 1.25 - 0.2) - thin * 1.3;
     if (edge < 0.0) discard;
     float rimK = 1.0 - smoothstep(0.0, 0.16, edge);
     diffuseColor.rgb *= (0.74 + 0.56 * smoothstep(0.3, 0.75, sA)) * (0.92 + 0.22 * smoothstep(0.3, 0.7, nM)) * (1.0 - 0.3 * rimK); // mean ~1: mottled, not murky

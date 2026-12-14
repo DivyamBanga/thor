@@ -1051,15 +1051,16 @@ async function thingstead(ctx, B) {
   B.cylinder(X, PT, Z, 10.6, 10.2, 1.4, 8, stone2, { capTop: true, phase: PH })
   B.cylinder(X, PT + 1.4, Z, 8.9, 7.7, 13.2, 8, stone, { capTop: true, phase: PH })
   B.cylinder(X, PT + 1.3, Z, 9.0, 9.0, 0.3, 8, gold, { capTop: false, phase: PH })
+  const face = (y) => 0.924 * (8.9 - 1.2 * (y - PT - 1.4) / 13.2) + 0.04 // just proud of the tapering plinth face at height y
   for (let k = 0; k < 8; k++) {
     const a = k * Math.PI / 4, ap = 0.924 * 8.55
-    knot(B, X + Math.cos(a) * (ap + 0.02), PT + 3.2, Z + Math.sin(a) * (ap + 0.02), outYaw(a), 5.0, 0.9, gold, ink)
+    knot(B, X + Math.cos(a) * face(PT + 3.2), PT + 3.2, Z + Math.sin(a) * face(PT + 3.2), outYaw(a), 5.0, 0.9, gold, ink)
     if (k % 2) dragonHead(B, X + Math.cos(a) * 7.9, PT + 11.6, Z + Math.sin(a) * 7.9, outYaw(a), 0.25, 2.0, C.timber2, C.gold)
     else {
       const px = X + Math.cos(a) * (ap - 0.25), pz = Z + Math.sin(a) * (ap - 0.25)
       B.push(px, PT + 8.3, pz, outYaw(a)); B.box(0, 0, 0.1, 4.4, 5.2, 0.14, ink); B.pop()
       runeRow(B, px + Math.cos(a) * 0.2, PT + 8.3, pz + Math.sin(a) * 0.2, outYaw(a), 2, 1.5, 2.6, 'pl' + k, 1.5)
-      knot(B, X + Math.cos(a) * (ap - 0.45), PT + 12.8, Z + Math.sin(a) * (ap - 0.45), outYaw(a), 4.6, 0.8, gold, ink)
+      knot(B, X + Math.cos(a) * face(PT + 12.8), PT + 12.8, Z + Math.sin(a) * face(PT + 12.8), outYaw(a), 4.6, 0.8, gold, ink)
     }
   }
   B.cylinder(X, PT + 14.6, Z, 9.7, 9.7, 0.9, 8, stone2, { capTop: true, phase: PH })

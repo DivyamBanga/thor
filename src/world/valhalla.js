@@ -441,9 +441,12 @@ export async function build(ctx) {
       B.rod([x, ya + 1.9 + (i % 2) * 0.6, cz + sd * ub], [x, ya + 2.35 + (i % 2) * 0.6, cz + sd * (ub + 2.2)], 0.34, 0.0, 4, st(C.gold, KIND.GOLD, NO), { capTop: false })
     }
   }
-  // 13 bold pairs, not 25 thin ones: packed tighter, the crossings merged into a garden trellis
+  // 13 bold pairs, not 25 thin ones: packed tighter, the crossings merged into a garden trellis.
+  // None between the legs of the hart and the goat that stand on the ridge
+  const HART_X = cx - 28, GOAT_X = cx + 52
   for (let i = 0; i < 13; i++) {
     const x = cx - ROOF_HX + 6 + i * 23.8
+    if ((x > HART_X - 17 && x < HART_X + 9) || (x > GOAT_X - 12 && x < GOAT_X + 9)) continue
     const y = ridgeY(x) + 1.2
     for (const sd of [-1, 1]) {
       const a = [x, y - 0.5, cz - sd * 4.0], b = [x, y + 15.5, cz + sd * 10.0]
@@ -516,8 +519,8 @@ export async function build(ctx) {
   await ctx.yield()
 
   // ------- ridge sculptures: the hart Eikthyrnir and the goat Heidrun -------
-  hart(B, cx - 28, ridgeY(cx - 28) + 1.5, cz, Math.PI / 2, 2.2)
-  goat(B, cx + 52, ridgeY(cx + 52) + 1.5, cz, Math.PI / 2, 2.0)
+  hart(B, HART_X, ridgeY(HART_X) + 1.5, cz, Math.PI / 2, 2.2)
+  goat(B, GOAT_X, ridgeY(GOAT_X) + 1.5, cz, Math.PI / 2, 2.0)
   anchors.point(cx - 28 + 20, ridgeY(cx - 28) + 62, cz, 3)
   anchors.point(cx - 28 + 12, ridgeY(cx - 28) + 70, cz - 6, 2)
   anchors.point(cx - 28 + 12, ridgeY(cx - 28) + 70, cz + 6, 2)
