@@ -1,0 +1,40 @@
+:root {
+  --gold: #e8c36a;
+  --gold-hi: #fff1c1;
+  --gold-dim: #a07c34;
+  --ink: #0d0b14;
+  --storm: #8fd3ff;
+  --ember: #ff8a3c;
+  --blood: #c8432f;
+  --parchment: #efe3c4;
+  --font-title: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --font-body: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: var(--ink); color: var(--parchment);
+  font-family: var(--font-body);
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+#boot {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 60%, #2a1d2e 0%, #120d18 55%, #07060b 100%);
+  transition: opacity 0.9s ease;
+}
+#boot.done { opacity: 0; pointer-events: none; }
+/* the loader's own logo leaves first, so it never doubles up with the title screen's */
+#boot.done .boot-inner { opacity: 0; transform: scale(1.04); transition: opacity 0.22s ease, transform 0.22s ease; }
+.boot-inner { text-align: center; width: min(420px, 80vw); }
+.boot-rune { font-size: 54px; color: var(--gold); opacity: 0.85; text-shadow: 0 0 18px rgba(232, 195, 106, 0.6); animation: pulse 2.4s ease-in-out infinite; }
+.boot-title { font-family: var(--font-title); font-weight: 700; font-size: clamp(44px, 9vw, 76px); letter-spacing: 0.32em; margin-right: -0.32em; color: var(--gold-hi); text-shadow: 0 2px 0 #5a3d14, 0 0 30px rgba(255, 200, 110, 0.35); }
+.boot-sub { font-family: var(--font-title); letter-spacing: 0.42em; margin-right: -0.42em; font-size: 13px; color: var(--gold); opacity: 0.85; margin-top: 4px; text-transform: uppercase; }
+.boot-bar { margin: 34px auto 12px; height: 3px; width: 100%; background: rgba(232, 195, 106, 0.15); overflow: hidden; border-radius: 2px; }
+.boot-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #a07c34, #ffe7a3, #a07c34); box-shadow: 0 0 12px rgba(255, 220, 140, 0.8); transition: width 0.25s ease; }
+.boot-msg { font-size: 13px; letter-spacing: 0.08em; color: rgba(239, 227, 196, 0.7); min-height: 1.2em; }
+@keyframes pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }

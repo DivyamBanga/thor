@@ -1,0 +1,362 @@
+// The cloud sea (an endless ocean of billowing, sun-lit cloud at y ~ 0), drifting cumulus puffs
+// and wisps that hug the island cliffs. Everything here is custom shader work with no collision.
+//
+// The sea is a flat camera-following disc whose fragment shader sphere-traces a billow heightfield
+// (parallax + normals-from-noise + self shadowing toward the sun) so it reads as thick volumetric cloud.
+// RELIEF_GLSL (heightfield marcher) is exported so storm.js can reuse it for the storm wall.
+import * as THREE from 'three'
+import { U } from '../render/uniforms.js'
+import { UNIFORMS_GLSL, NOISE_GLSL, SKY_GLSL } from '../render/glsl.js'
+import { islandRadius, ISLES, STORM, BIFROST } from './layout.js'
+
+export const SEA_TOP = 34
+export const SEA_BOT = -78
+
+// Heightfield ray marcher. The including shader must define `float fieldH(vec2 p, int oct)` (height
+// in the local frame, local y is the "up" axis of the relief).
+export const RELIEF_GLSL = /* glsl */ `
+bool reliefMarch(vec3 ro, vec3 rd, float yTop, float yBot, float maxLen, bool solid, out vec3 hp) {
+  hp = ro;
+  if (rd.y > -0.0004) return false;
+  float tTop = (yTop - ro.y) / rd.y;
+  float tBot = (yBot - ro.y) / rd.y;
+  float t0 = max(tTop, 0.0);
+  float t1 = min(tBot, t0 + maxLen);
+  if (t1 <= t0) return false;
+  const int N = 9;
+  float dt = (t1 - t0) / float(N);
+  vec3 p = ro + rd * t0;
+  if (p.y < fieldH(p.xz, 3)) { hp = p; return true; }
+  float tp = t0;
+  for (int i = 1; i <= N; i++) {
+    float t = t0 + dt * float(i);
+    p = ro + rd * t;
+    if (p.y < fieldH(p.xz, 3)) {
+      float a = tp, b = t;
+      for (int k = 0; k < 4; k++) {
+        float m = 0.5 * (a + b);
+        vec3 q = ro + rd * m;
+        if (q.y < fieldH(q.xz, 3)) b = m; else a = m;
+      }
+      hp = ro + rd * b;
+      return true;
+    }
+    tp = t;
+  }
+  hp = ro + rd * t1;
+  return solid;
+}
+`
+
+const SEA_VERT = /* glsl */ `
+varying vec3 vWp;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWp = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`
+
+const SEA_FRAG = /* glsl */ `
+${UNIFORMS_GLSL}
+${NOISE_GLSL}
+${SKY_GLSL}
+uniform float uTop;
+uniform float uBot;
+varying vec3 vWp;
+
+float fieldH(vec2 p, int oct) {
+  vec2 q = p + uWind * uTime * 3.5;
+  float sw = fbm2(q * 0.00026 + 3.0);
+  float cover = smoothstep(0.26, 0.62, sw);
+  float b = 0.0, amp = 0.5, f = 0.0011, tot = 0.0;
+  vec2 w = q;
+  for (int i = 0; i < 5; i++) {
+    if (i >= oct) break;
+    float n = vnoise2(w * f);
+    float u = n * 2.0 - 1.0;
+    b += amp * (sqrt(u * u + 0.04) - 0.15);
+    tot += amp; amp *= 0.42; f *= 2.35;
+    w += vec2(37.1, 11.3);
+  }
+  b /= tot;
+  // broad mounds and canyons give the sea large-scale structure
+  float mound = vnoise2(q * 0.00052 + 9.0);
+  b *= 0.55 + 0.95 * mound;
+  float h01 = mix(0.1, 1.0, cover) * (0.06 + 1.3 * pow(b, 1.75));
+  return uBot + (uTop - uBot) * clamp(h01, 0.0, 1.0);
+}
+${RELIEF_GLSL}
+
+void main() {
+  vec3 ro = cameraPosition;
+  vec3 rd = normalize(vWp - ro);
+  float dist = length(vWp - ro);
+  vec3 L = normalize(uSunDir);
+  vec3 col;
+  vec3 hp = vWp;
+  if (!gl_FrontFacing) {
+    // inside / below the cloud deck: a dim purple ceiling
+    float n = fbm2(vWp.xz * 0.004 + uTime * 0.01);
+    vec3 under = mix(uGround * 0.5, uSkyAmbient * 1.4, n) * 0.8;
+    under += uSunColor * 0.03 * pow(max(dot(rd, L), 0.0), 3.0);
+    col = atmosphere(under, vWp, cameraPosition);
+    gl_FragColor = vec4(col, 1.0);
+    return;
+  }
+  float maxLen = 2600.0;
+  bool ok = reliefMarch(ro, rd, uTop, uBot, maxLen, true, hp);
+  int oct = dist < 1800.0 ? 5 : (dist < 6000.0 ? 4 : 3);
+  float h = fieldH(hp.xz, oct);
+  float eps = max(4.0, dist * 0.0035);
+  float hx = fieldH(hp.xz + vec2(eps, 0.0), oct);
+  float hz = fieldH(hp.xz + vec2(0.0, eps), oct);
+  float calm = 1.0 - 0.75 * smoothstep(3500.0, 14000.0, dist);
+  vec3 n = normalize(vec3(-(hx - h) / eps * calm, 1.0, -(hz - h) / eps * calm));
+  float hFrac = clamp((hp.y - uBot) / (uTop - uBot), 0.0, 1.0);
+
+  // self shadowing toward the low sun
+  float occ = 0.0;
+  vec2 Lh = normalize(L.xz + 1e-5);
+  float steps[4] = float[4](35.0, 95.0, 220.0, 520.0);
+  for (int i = 0; i < 4; i++) {
+    float s = steps[i];
+    float hh = fieldH(hp.xz + Lh * s, 3);
+    float rise = hp.y + L.y / max(length(L.xz), 0.2) * s;
+    occ = max(occ, smoothstep(-4.0, 30.0, hh - rise) * (1.0 - 0.18 * float(i)));
+  }
+  float ndl = dot(n, L);
+  float wrap = clamp(ndl * 0.75 + 0.25, 0.0, 1.0);
+  vec3 albedo = vec3(0.92, 0.9, 0.96);
+  // storm shade toward the northern wall
+  float stormShade = smoothstep(-900.0, -3000.0, hp.z);
+  float lightK = 1.0 - 0.8 * stormShade;
+  vec3 direct = uSunColor * (0.42 * wrap * wrap) * (1.0 - occ) * lightK;
+  // forward scattering rim: glowing edges when looking toward the sun
+  float fwd = pow(max(dot(rd, L), 0.0), 5.0);
+  direct += uSunColor * 0.2 * fwd * (1.0 - occ) * (0.3 + 0.7 * (1.0 - n.y)) * lightK;
+  vec3 valley = vec3(0.17, 0.11, 0.30);
+  vec3 sky = uSkyAmbient * 1.5 + uHorizon * 0.12;
+  vec3 amb = mix(valley, sky, smoothstep(0.0, 1.0, hFrac * 0.9 + n.y * 0.1)) * (0.35 + 0.65 * hFrac);
+  amb *= 1.0 - 0.55 * stormShade;
+  col = albedo * (direct + amb * 0.85);
+  // warm tint on lit tops
+  col = mix(col, col * vec3(1.08, 0.97, 0.86), (1.0 - occ) * hFrac);
+  col += vec3(0.5, 0.65, 1.0) * uFlash * 0.12;
+  col = mix(col, atmosphere(col, hp, cameraPosition), 0.72);
+  // melt into the horizon haze
+  vec3 hz2 = skyGradient(normalize(vec3(rd.x, max(rd.y, -0.05) * 0.5 + 0.015, rd.z)));
+  col = mix(col, hz2, smoothstep(9000.0, 21000.0, dist));
+  gl_FragColor = vec4(col, 1.0);
+}`
+
+// ---------------------------------------------------------------------------------------------
+// Billboard cloud puffs (cumulus clusters and cliff wisps). One InstancedMesh per cluster.
+// ---------------------------------------------------------------------------------------------
+const PUFF_VERT = /* glsl */ `
+attribute vec4 aPuff; // xyz centre, w radius
+attribute float aSeed;
+varying vec2 vUv;
+varying vec3 vCenter;
+varying float vSeed;
+varying float vRad;
+varying float vY;
+void main() {
+  vec3 c = (modelMatrix * vec4(aPuff.xyz, 1.0)).xyz;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vUv = position.xy;
+  vCenter = c;
+  vSeed = aSeed;
+  vRad = aPuff.w;
+  vec3 wp = c + (right * position.x + up * position.y) * aPuff.w * 1.18;
+  vY = wp.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`
+
+const PUFF_FRAG = /* glsl */ `
+${UNIFORMS_GLSL}
+${NOISE_GLSL}
+${SKY_GLSL}
+varying vec2 vUv;
+varying vec3 vCenter;
+varying float vSeed;
+varying float vRad;
+varying float vY;
+void main() {
+  vec2 uv = vUv * 1.18;
+  float r = length(uv);
+  if (r > 1.18) discard;
+  vec2 np = uv * 1.3 + vSeed * 13.7;
+  float n = fbm2(np + uTime * 0.012) ;
+  float n2 = fbm2(np * 2.2 - 5.0 + uTime * 0.02);
+  float edge = r + (n - 0.5) * 0.85 + (n2 - 0.5) * 0.22;
+  float d = smoothstep(1.0, 0.5, edge);
+  if (d < 0.01) discard;
+  vec3 toCam = normalize(cameraPosition - vCenter);
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  // lumpy sphere normal
+  vec2 b = uv + (vec2(n, n2) - 0.5) * 0.5;
+  float z = sqrt(max(1.0 - dot(b, b), 0.02));
+  vec3 N = normalize(right * b.x + up * b.y + toCam * z);
+  vec3 L = normalize(uSunDir);
+  float ndl = dot(N, L);
+  float lit = smoothstep(-0.55, 0.85, ndl);
+  float core = smoothstep(0.9, 0.0, edge);   // thick centre is darker (light must cross more cloud)
+  vec3 shade = mix(vec3(0.3, 0.2, 0.4), uSkyAmbient * 1.3 + uHorizon * 0.18, 0.35);
+  vec3 sun = uSunColor * 0.3;
+  vec3 col = mix(shade * (0.75 + 0.35 * n), sun * (0.75 + 0.25 * n) + shade * 0.35, lit);
+  col *= 1.0 - 0.45 * core * (1.0 - lit);
+  // bright silver rim facing the sun
+  float back = pow(max(dot(toCam, -L), 0.0), 2.0);
+  col += uSunColor * 0.32 * back * smoothstep(0.25, 1.0, edge) * (1.0 - core);
+  col += vec3(0.5, 0.65, 1.0) * uFlash * 0.1;
+  col = atmosphere(col, vCenter, cameraPosition);
+  float dc = distance(cameraPosition, vCenter);
+  float fade = smoothstep(vRad * 0.25, vRad * 1.3, dc);
+  fade *= smoothstep(34.0, 34.0 + 0.5 * vRad, vY);
+  gl_FragColor = vec4(col, d * 0.93 * fade);
+}`
+
+export async function build(ctx) {
+  const { THREE: T, layout } = ctx
+  void T
+  const rng = ctx.rng('clouds')
+
+  // ---------------- the cloud sea ----------------
+  {
+    const K = ctx.tier.name === 'low' ? 28 : 44, S = 96, R = 26000
+    const pos = [], idx = []
+    pos.push(0, SEA_TOP, 0)
+    for (let k = 1; k <= K; k++) {
+      const r = R * Math.pow(k / K, 3.0) + 40
+      for (let s = 0; s < S; s++) {
+        const a = (s / S) * Math.PI * 2
+        pos.push(Math.cos(a) * r, SEA_TOP, Math.sin(a) * r)
+      }
+    }
+    for (let s = 0; s < S; s++) idx.push(0, 1 + ((s + 1) % S), 1 + s) // faces up (+y)
+    for (let k = 1; k < K; k++) {
+      const a0 = 1 + (k - 1) * S, a1 = 1 + k * S
+      for (let s = 0; s < S; s++) {
+        const s1 = (s + 1) % S
+        idx.push(a0 + s, a0 + s1, a1 + s, a0 + s1, a1 + s1, a1 + s)
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setIndex(idx)
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { ...U, uTop: { value: SEA_TOP }, uBot: { value: SEA_BOT } },
+      vertexShader: SEA_VERT,
+      fragmentShader: SEA_FRAG,
+      side: THREE.DoubleSide,
+    })
+    const sea = new THREE.Mesh(g, mat)
+    sea.name = 'CloudSea'
+    sea.frustumCulled = false
+    sea.renderOrder = -10
+    ctx.add(sea)
+    ctx.onUpdate((dt, time, camera) => {
+      sea.position.set(camera.position.x, 0, camera.position.z)
+    })
+  }
+
+  // ---------------- puffs ----------------
+  const quad = new THREE.PlaneGeometry(2, 2)
+  const puffMat = new THREE.ShaderMaterial({
+    uniforms: { ...U },
+    vertexShader: PUFF_VERT,
+    fragmentShader: PUFF_FRAG,
+    transparent: true,
+    depthWrite: false,
+  })
+  function puffMesh(name, list) {
+    const g = new THREE.InstancedBufferGeometry()
+    g.index = quad.index
+    g.setAttribute('position', quad.getAttribute('position'))
+    const n = list.length
+    const a = new Float32Array(n * 4), s = new Float32Array(n)
+    let cx = 0, cy = 0, cz = 0
+    for (let i = 0; i < n; i++) {
+      const p = list[i]
+      a[i * 4] = p[0]; a[i * 4 + 1] = p[1]; a[i * 4 + 2] = p[2]; a[i * 4 + 3] = p[3]
+      s[i] = p[4]
+      cx += p[0]; cy += p[1]; cz += p[2]
+    }
+    cx /= n; cy /= n; cz /= n
+    let rad = 0
+    for (const p of list) rad = Math.max(rad, Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz) + p[3] * 1.4)
+    g.setAttribute('aPuff', new THREE.InstancedBufferAttribute(a, 4))
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(s, 1))
+    g.instanceCount = n
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad)
+    const m = new THREE.Mesh(g, puffMat)
+    m.name = name
+    m.matrixAutoUpdate = false
+    m.renderOrder = -5
+    ctx.add(m)
+    return m
+  }
+
+  // cumulus clusters: drifting banks at 150-700 m altitude, kept off the city and the Bifrost line
+  const clusters = []
+  const nClusters = Math.round(22 * Math.max(0.5, ctx.tier.foliage ?? 1))
+  let tries = 0
+  while (clusters.length < nClusters && tries++ < 400) {
+    const ang = rng.range(0, Math.PI * 2)
+    const rr = rng.range(500, 3600)
+    const x = Math.cos(ang) * rr, z = Math.sin(ang) * rr
+    const y = rng.range(160, 700)
+    const inIsland = Math.hypot(x, z) < 820
+    if (inIsland && y < 520) continue // keep the city skyline clear
+    let bad = false
+    for (const bp of BIFROST.points) if (Math.hypot(x - bp[0], z - bp[2]) < 260 && y > 230 && y < 560) bad = true
+    if (Math.hypot(x - 430, z - 210) < 450 && y < 780) bad = true
+    if (z < -2500) bad = true
+    if (bad) continue
+    clusters.push({ x, y, z, size: rng.range(0.7, 1.5) })
+  }
+  for (let ci = 0; ci < clusters.length; ci++) {
+    const c = clusters[ci]
+    const list = []
+    const n = 15
+    const W = 140 * c.size, Hh = 42 * c.size
+    for (let i = 0; i < n; i++) {
+      const u = rng.gauss() * 0.6, v = rng.next()
+      const px = c.x + u * W + rng.gauss() * 20
+      const pz = c.z + rng.gauss() * W * 0.55
+      const heightMul = 1 - Math.min(1, Math.abs(u) * 0.9)
+      const py = c.y + v * Hh * (0.5 + heightMul)
+      const rad = (34 + 42 * heightMul * rng.next() + 18 * v) * c.size
+      list.push([px, py, pz, rad, rng.next()])
+    }
+    // flat dark underside layer
+    for (let i = 0; i < 4; i++) list.push([c.x + rng.gauss() * W * 0.45, c.y - 4, c.z + rng.gauss() * W * 0.3, 40 * c.size, rng.next()])
+    puffMesh('cumulus' + ci, list)
+    if (ci % 4 === 3) await ctx.yield()
+  }
+
+  // wisps hugging the cliffs of the main island and the floating isles
+  const wisps = []
+  const nW = ctx.tier.name === 'low' ? 60 : 110
+  for (let i = 0; i < nW; i++) {
+    const th = (i / nW) * Math.PI * 2 + rng.range(-0.02, 0.02)
+    const r = islandRadius(th) + rng.range(-10, 70)
+    wisps.push([Math.cos(th) * r, rng.range(30, 90), Math.sin(th) * r, rng.range(55, 120), rng.next()])
+  }
+  for (const isle of ISLES) {
+    const n = 6 + Math.round(isle.r / 22)
+    for (let i = 0; i < n; i++) {
+      const th = rng.range(0, Math.PI * 2)
+      const r = isle.r * rng.range(0.9, 1.5)
+      wisps.push([isle.x + Math.cos(th) * r, rng.range(30, 80), isle.z + Math.sin(th) * r, rng.range(40, 90), rng.next()])
+    }
+  }
+  puffMesh('cliff-wisps', wisps)
+  void layout; void STORM
+
+  // ---------------- views ----------------
+  const V = ctx.layout.VIEWS
+  V.cloudSea = [[1500, 400, -2300], [650, 330, -1850]]
+}
