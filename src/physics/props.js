@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { events } from '../core/events.js'
 import { hash11 } from '../core/math.js'
 import { GROUP, groups } from './rapier.js'
-import { LANDMARKS } from '../world/layout.js'
+import { LANDMARKS, groundHeight } from '../world/layout.js'
 
 const PER_SQUARE = 8 // clusters of one to three props
 const KEEP_CLEAR = 16 // metres around trial start circles
@@ -36,14 +36,17 @@ export function createProps(ctx, { RAPIER, world }, keepClear = []) {
     const spots = []
     const T = LANDMARKS.thingstead
     let seed = 1
-    for (const sq of [...(ctx.info.citySquares || []), { x: T.x, z: T.z, r: T.radius }]) {
+    // each square's paving is flat: city squares at the plateau height of their centre, the Thingstead on its pad
+    const squares = (ctx.info.citySquares || []).map((q) => ({ ...q, top: groundHeight(q.x, q.z) }))
+    squares.push({ x: T.x, z: T.z, r: T.radius, top: T.pad })
+    for (const sq of squares) {
       for (let i = 0; i < PER_SQUARE; i++) {
         const a = hash11(seed++) * Math.PI * 2, r = sq.r * (0.7 + 0.22 * hash11(seed++))
         const n = 1 + Math.floor(hash11(seed++) * 3), b = hash11(seed++) * Math.PI * 2
         for (let j = 0; j < n; j++) {
           const x = sq.x + Math.cos(a) * r + Math.cos(b) * 1.2 * j, z = sq.z + Math.sin(a) * r + Math.sin(b) * 1.2 * j
           if (keepClear.some((c) => Math.hypot(c.x - x, c.z - z) < KEEP_CLEAR)) continue
-          spots.push({ x, z, kind: pool[Math.floor(hash11(seed++) * pool.length)], yaw: hash11(seed++) * Math.PI * 2 })
+          spots.push({ x, z, top: sq.top, kind: pool[Math.floor(hash11(seed++) * pool.length)], yaw: hash11(seed++) * Math.PI * 2 })
         }
       }
     }
@@ -57,8 +60,9 @@ export function createProps(ctx, { RAPIER, world }, keepClear = []) {
     for (const s of spots) {
       const K = byKind.get(s.kind.name)
       if (!K) continue
-      const gy = C.groundBelow(v.set(s.x, 2000, s.z), 2600, n)
-      if (!isFinite(gy) || n.y < 0.92) continue
+      // the paving itself, never a roof, bough or wall top over the square
+      const gy = C.groundBelow(v.set(s.x, s.top + 4, s.z), 8, n)
+      if (!isFinite(gy) || Math.abs(gy - s.top) > 1.5 || n.y < 0.92) continue
       const y = gy + s.kind.restHeight + 0.02
       if (C.overlapsSphere(v.set(s.x, y + 0.3, s.z), 0.45)) continue
       K.list.push({ x: s.x, y, z: s.z, yaw: s.yaw })

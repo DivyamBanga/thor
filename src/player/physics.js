@@ -253,6 +253,7 @@ export function createPhysics({ collision, anchors, input, rapier, getWind }) {
     _next.x = player.pos.x; _next.y = player.pos.y + CENTER; _next.z = player.pos.z
     body.setTranslation(_next, true)
     body.setNextKinematicTranslation(_next)
+    world.propagateModifiedBodyPositionsToColliders() // the next controller query must start here, not where Thor was
   }
   function teleport(pos, yaw) {
     if (sw.active) { sw.active = false; player.anchor = null }
@@ -727,6 +728,7 @@ export function createPhysics({ collision, anchors, input, rapier, getWind }) {
       setMode('air') // walked off a ledge
       st.rise = false
     }
+    if (player.mode === 'tumble') return // a crash landing this tick already decided what happens
     // a hard hit on a wall: bounce off and tumble
     if (!player.grounded && wall >= TUNE.bonk && (m === 'air' || m === 'glide' || m === 'swing')) bonk(wall, _wallN)
     // a glider that runs into something slowly loses the air: the cape folds and Thor drops
@@ -737,6 +739,7 @@ export function createPhysics({ collision, anchors, input, rapier, getWind }) {
   function land(impact) {
     if (impact >= TUNE.crash) { crash(impact, _floorN.y > 0.6 ? _floorN : UP); return }
     setMode('ground')
+    st.follow.active = false // a release's follow-through ends on the ground, not in the next jump
     const flat = flatSpeed()
     player.landImpact = Math.max(player.landImpact, smoothstep(5, TUNE.crash, impact))
     if (impact >= TUNE.heavyLand) {

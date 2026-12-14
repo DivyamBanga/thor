@@ -1033,7 +1033,7 @@ export function createThor(ctx) {
   // ---- the modelled body and hammer (tools/blender/models). They are skinned to the same skeleton,
   // so the procedural bones above keep driving them; the procedural meshes show until they load.
   const skin = [] // [model bone, rig bone]
-  let skinRoot = null, skinPelvis = null, runeMat = null
+  let skinRoot = null, skinPelvis = null
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const base = import.meta.env.BASE_URL
   loader.loadAsync(base + 'assets/models/thor.glb').then((gltf) => {
@@ -1055,7 +1055,6 @@ export function createThor(ctx) {
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return
       o.castShadow = true; o.receiveShadow = true
-      for (const m of [].concat(o.material)) if (m.name === 'rune') runeMat = m
     })
     hammer.add(gltf.scene)
     hmesh.visible = false
@@ -1512,7 +1511,6 @@ export function createThor(ctx) {
     eyeMat.color.setRGB(0.3 + 0.35 * g, 0.55 + 0.65 * g, 0.9 + 0.8 * g)
     eyeMat.opacity = 0.08 + 0.92 * g
     for (const e of eyes) e.visible = g > 0.02
-    if (runeMat) runeMat.emissiveIntensity = 0.5 + 2.5 * fs.stormP
 
     // the modelled body follows the rig
     if (skinRoot) {
