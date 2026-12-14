@@ -59,18 +59,18 @@ export function knotUrl() {
 // ---- device-aware input glyphs -------------------------------------------------------------
 const GLYPHS = {
   kbm: {
-    swing: ['LMB'], jump: ['Space'], boost: ['Shift'], dive: ['C'], bolt: ['F'], zip: ['Q', 'RMB'],
-    reset: ['R'], pause: ['Esc'], map: ['Tab'], mute: ['M'], hud: ['H'], time: ['N'], confirm: ['Enter'], back: ['Esc', 'Backspace'],
+    swing: ['LMB', 'E'], jump: ['Space'], glideBrake: ['S'],
+    reset: ['R'], pause: ['Esc'], mute: ['M'], hud: ['H'], confirm: ['Enter'], back: ['Esc', 'Backspace'],
     move: ['W', 'A', 'S', 'D'], look: ['Mouse'], nav: ['Arrows'],
   },
   pad: {
-    swing: ['RT'], jump: ['A'], boost: ['LT'], dive: ['B'], bolt: ['Y'], zip: ['X'],
-    reset: ['D-pad Down'], pause: ['Start'], map: ['Back'], mute: [], hud: [], time: ['D-pad Up'], confirm: ['A'], back: ['B'],
+    swing: ['RT'], jump: ['A'], glideBrake: ['L-Stick back'],
+    reset: ['D-pad Down'], pause: ['Start'], mute: [], hud: [], confirm: ['A'], back: ['B'],
     move: ['L-Stick'], look: ['R-Stick'], nav: ['D-pad'],
   },
   touch: {
-    swing: ['Swing'], jump: ['Fly'], boost: ['Boost'], dive: ['Dive'], bolt: ['Bolt'], zip: ['Zip'],
-    reset: [], pause: ['II'], map: [], mute: [], hud: [], time: [], confirm: ['Tap'], back: ['Back'],
+    swing: ['Swing'], jump: ['Jump'], glideBrake: ['Stick back'],
+    reset: [], pause: ['II'], mute: [], hud: [], confirm: ['Tap'], back: ['Back'],
     move: ['Left thumb'], look: ['Right thumb'], nav: ['Tap'],
   },
 }
@@ -112,5 +112,3 @@ export function medalSvg(kind) {
 <text x="32" y="46.5" text-anchor="middle" font-size="23" font-family="Noto Sans Runic" fill="${c[2]}">ᚦ</text>
 <path d="M18 28c4-6 10-9 17-8" stroke="#fff" stroke-opacity=".55" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`
 }
-
-export const FUTHARK = ['ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᚷ', 'ᚹ', 'ᚺ', 'ᚾ', 'ᛁ', 'ᛃ', 'ᛇ', 'ᛈ', 'ᛉ', 'ᛊ']

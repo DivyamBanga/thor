@@ -65,14 +65,13 @@ export class Tether {
     const flat = Math.hypot(vel.x, vel.z)
     const speed = Math.min(50, flat)
     const pc = clamp(Math.sin(pitch) + 0.07, -0.85, 0.85)
-    const power = opts.power ? 1 : 0
     const ctx = this._ctx || (this._ctx = {})
     ctx.ox = origin.x; ctx.oy = origin.y; ctx.oz = origin.z
     ctx.cx = course.x; ctx.cz = course.z
     ctx.rx = -course.z; ctx.rz = course.x // right of course
-    ctx.run = 19 + 0.5 * speed - 5 * pc + power * 3
+    ctx.run = 19 + 0.5 * speed - 5 * pc
     ctx.width = 6 + 0.04 * speed - 2 * pc
-    ctx.lift = 31 + 0.2 * speed + 18 * pc + power * 5
+    ctx.lift = 31 + 0.2 * speed + 18 * pc
     ctx.reach = 100 + 0.4 * speed
     ctx.floor = origin.y + 4
     ctx.side = opts.lastHand === 'R' ? -1 : 1 // prefer the other hand this time
@@ -241,7 +240,6 @@ export function swingTick(sw, pl, chest, dt, inp) {
   const speed = v.length()
   const course = inp.course
   const ahead = axis.x * course.x + axis.z * course.z // >0: anchor ahead along the course
-  const powered = inp.powered
   const urgency = inp.urgency
 
   // line ramps taut over ~0.07-0.18 s (faster after a fast catch)
@@ -261,7 +259,7 @@ export function swingTick(sw, pl, chest, dt, inp) {
   }
 
   // 2) asymmetric gravity on the line: heavy going down, light going up
-  const heavy = v.y < 0 ? 0.6 + 0.25 * pl.flow : -0.16 * smoothstep(0, 9, v.y)
+  const heavy = v.y < 0 ? 0.7 : -0.16 * smoothstep(0, 9, v.y)
   v.y -= G * heavy * Math.max(help, 0.35) * taut * dt * (1 - low)
 
   // 3) pump along the tangent (strong when slow, fades above ~34 m/s)
@@ -274,12 +272,12 @@ export function swingTick(sw, pl, chest, dt, inp) {
     const l = tan.length()
     if (l > 1e-4) tan.divideScalar(l)
   }
-  const power = (powered ? 5 : 3.4) + 15 * (1 - smoothstep(13, powered ? 38 : 34, across))
+  const power = 3.4 + 15 * (1 - smoothstep(13, 34, across))
   if (sw.back) v.addScaledVector(tan, 2.4 * smoothstep(1, 6, across) * taut * dt)
   else v.addScaledVector(tan, power * help * taut * dt)
 
   // 4) rope length: only shortens; reels harder near the floor or an obstacle
-  const drive = (powered ? 3.4 : 1.8) + Math.max(0, -Math.sin(inp.pitch)) * 13
+  const drive = 1.8 + Math.max(0, -Math.sin(inp.pitch)) * 13
   const takeUp = Math.max(drive + (31 - drive) * low, 38 * hazard)
   const liftK = smoothstep(0.08, 0.58, axis.y)
   const reel = takeUp * liftK * smoothstep(-12, 5, ahead * dist) * taut
@@ -290,7 +288,7 @@ export function swingTick(sw, pl, chest, dt, inp) {
   const rad = v.dot(axis)
   const side2 = Math.max(0, vBefore2 - rad * rad)
   const radius = Math.sqrt(Math.max(0, sw.length * sw.length - side2 * dt * dt))
-  const base = Math.min(powered ? 175 : 150, 84 + side2 / dist)
+  const base = Math.min(150, 84 + side2 / dist)
   const reserve = inp.clearance > 7 ? (vBefore2 / Math.max(1, inp.clearance - 7)) : 1400
   const cap = base + sw.fast * (Math.max(260 + side2 / dist, Math.min(1400, reserve)) - base)
   const load = clamp((dist - radius) / dt - rad, 0, dt * cap) * taut
@@ -325,7 +323,7 @@ export function swingTick(sw, pl, chest, dt, inp) {
       const c = Math.cos(yaw), s = Math.sin(yaw)
       const nx = v.x * c + v.z * s, nz = -v.x * s + v.z * c
       v.x = nx; v.z = nz
-      const lim = powered ? 28 : 22
+      const lim = 22
       if (flat < lim) {
         const add = Math.min(lim - flat, 14 * inp.steer * dt)
         v.x += hx * add; v.z += hz * add
@@ -346,7 +344,7 @@ export function swingTick(sw, pl, chest, dt, inp) {
 }
 
 // Grade a release and compute the follow-through (pitch-up pull and speed kick).
-export function gradeRelease(sw, v, chest, manual, powered) {
+export function gradeRelease(sw, v, chest, manual) {
   const flat = Math.hypot(v.x, v.z)
   const speed = v.length()
   const angle = Math.atan2(v.y, Math.max(1e-4, flat))
@@ -362,8 +360,7 @@ export function gradeRelease(sw, v, chest, manual, powered) {
   const rush = smoothstep(57, 97, speed)
   const limit = manual ? 0.99 - 0.246 * rush : 0.82 - 0.24 * rush
   const late = manual ? smoothstep(0.16, 0.42, angle) : 0
-  const pw = powered ? 1.15 : 1
-  const pull = pw * weight * clamp((limit - angle) * 0.8, 0, (manual ? 0.04 + 0.29 * late : 0.09 + 0.135 * rush) + 0.028 * rush)
+  const pull = weight * clamp((limit - angle) * 0.8, 0, (manual ? 0.04 + 0.29 * late : 0.09 + 0.135 * rush) + 0.028 * rush)
   const kick = quality * (manual ? (2 + 0.1 * Math.min(speed, 60)) * (1 - 0.6 * late) : 2.5 + 0.075 * Math.min(speed, 60)) * (1 - rush)
   // grades: a perfect release is a loaded line let go just past the bottom of the arc
   let grade

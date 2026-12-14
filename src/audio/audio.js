@@ -16,7 +16,7 @@ import { createMusic } from './music.js'
 const MUSIC_TRIM = 0.42 // music is a bed: well under the effect peaks at default sliders
 const AMB_TRIM = 0.4
 const MAX_VOICES = 22
-const HARD_VOICES = 36 // even pri-2 cues are dropped past this (a slam alone spawns ~45 nodes)
+const HARD_VOICES = 36 // even pri-2 cues are dropped past this (a crash alone spawns ~45 nodes)
 const REL_GAIN = { perfect: 1, great: 0.9, good: 0.75 } // other grades (early/late/weak) are quieter
 
 // Builds the mix graph on any (Offline)AudioContext. Returns the buses.
@@ -90,7 +90,7 @@ export function createAudio({ camera: initialCamera } = {}) {
   const vol = { master: game.settings.master ?? 0.8, music: game.settings.music ?? 0.55, sfx: game.settings.sfx ?? 0.85 }
   const lastPlay = {}
   const voices = []
-  const st = { speed: 0, alt: 0, flying: false, boosting: false, diving: false, tether: false }
+  const st = { speed: 0, alt: 0, gliding: false, tether: false }
   let acc = 0, stepTimer = 0, stepAlt = false, nextThunder = 14
   let intensity = 0.1, night = 0, lastCount = -1, lastTrialState = '', musicAcc = 0, clock = 0
 
@@ -133,47 +133,22 @@ export function createAudio({ camera: initialCamera } = {}) {
   on('attach', (d) => spatial('attach', d && d.anchor, { speed: d && d.speed }, 200, 0.7))
   on('release', (d) => play('release', { speed: d ? d.speed : player.speed, quality: d && d.quality, gain: (d && REL_GAIN[d.grade]) || 0.6 }))
   on('perfect', () => play('perfect'))
-  on('jump', (d) => play(d && d.blast ? 'jumpBlast' : d && d.grip ? 'jumpGrip' : 'jump'))
+  on('jump', (d) => play(d && d.grip ? 'jumpGrip' : 'jump'))
   on('land', (d) => play('land', { speed: d && d.speed, hard: d && d.hard }))
-  on('slam', (d) => play('slam', { power: d && d.power }))
-  on('flyStart', () => play('flyStart'))
-  on('boostStart', () => play('boostStart'))
+  on('crash', (d) => play('crash', { power: Math.min(1, Math.max(0.2, ((d && d.speed) || 33) / 60)) }))
   on('glideStart', () => play('glideStart'))
-  on('diveStart', () => play('diveStart', { speed: player.speed }))
-  on('zip', () => play('zip'))
-  on('zipArrive', (d) => spatial('zipArrive', d && d.pos, {}, 200, 0.3))
-  on('boltFail', () => play('denied'))
+  on('updraft', () => play('updraft'))
   on('castFail', () => play('castFail'))
   on('hammerCatch', (d) => play('catch', { power: d && d.power }))
   on('bonk', (d) => play('bonk', { speed: d && d.speed }))
   on('trialCountdown', (d) => { if (d && d.n > 0) play('tick') }) // n=0 coincides with trialStart's horn
-  on('nearMiss', (d) => play('nearMiss', { speed: d && d.speed }))
-  on('stormEmpty', () => play('stormEmpty'))
-  on('stormRestored', () => play('stormRestored'))
-  on('stormFull', () => play('stormFull'))
   on('respawn', () => play('respawn'))
-  on('saga', (d) => play('saga', { combo: d && d.combo }))
   on('ring', (d) => spatial('ring', d && d.pos, { index: d ? d.index : 0, total: d && d.total }, 400, 0.6))
   on('trialStart', () => play('trialStart'))
   on('trialFinish', (d) => play('trialFinish', { medal: d && d.medal }))
   on('apple', () => play('apple'))
-  on('rune', () => play('rune'))
-  on('beacon', () => play('beacon'))
   on('uiClick', () => play('uiClick'))
   on('uiHover', () => play('uiHover'))
-  on('bolt', (d) => {
-    if (!ac) return
-    const to = d && d.to
-    let dist = 0
-    if (to && camera) {
-      const dx = to.x - camera.position.x, dy = to.y - camera.position.y, dz = to.z - camera.position.z
-      dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
-    }
-    spatial('bolt', to, {}, 400, 0.8)
-    const delay = Math.min(3, dist / 340)
-    place(to, 800)
-    play('thunder', { delay, dist: clamp01(dist / 1500), power: 0.55 + 0.45 * clamp01(1 - dist / 1500), pan: _pan * 0.7, gain: Math.max(0.35, _att * 1.8) })
-  })
 
   function unlock() {
     if (!ac) {
@@ -211,8 +186,8 @@ export function createAudio({ camera: initialCamera } = {}) {
     const playing = screen === 'play'
     const trial = game.trial
 
-    // intensity: speed, flow, trial
-    let target = 0.6 * clamp01(player.speed / 90) + 0.4 * clamp01(player.flow)
+    // intensity: speed, time in the air, trial
+    let target = 0.7 * clamp01(player.speed / 70) + 0.3 * clamp01(player.airTime / 6)
     if (trial && trial.state === 'running') target = Math.min(1, target + 0.35)
     else if (trial && trial.state === 'countdown') target = Math.min(1, target + 0.15)
     if (!playing) target = screen === 'title' ? 0.12 : target * 0.4
@@ -256,12 +231,10 @@ export function createAudio({ camera: initialCamera } = {}) {
       acc = 0
       st.speed = player.speed
       st.alt = isFinite(player.altitude) ? player.altitude : 300
-      st.flying = player.flying && playing
-      st.boosting = player.boosting
-      st.diving = player.diving
+      st.gliding = player.mode === 'glide' && playing
       st.tether = !!player.anchor && playing
       const duck = playing ? 1 : screen === 'title' ? 0.5 : 0.15
-      if (!playing) { st.speed *= duck; st.flying = false; st.tether = false }
+      if (!playing) { st.speed *= duck; st.gliding = false; st.tether = false }
       layers.update(st, now, time)
     }
     musicAcc += dt

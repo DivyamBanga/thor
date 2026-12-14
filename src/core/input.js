@@ -3,21 +3,15 @@
 import { events } from './events.js'
 import { store } from './storage.js'
 
-export const ACTIONS = ['swing', 'jump', 'dive', 'boost', 'zip', 'bolt', 'reset', 'pause', 'mute', 'hud', 'time', 'map', 'confirm', 'back']
+export const ACTIONS = ['swing', 'jump', 'reset', 'pause', 'mute', 'hud', 'confirm', 'back']
 
 const KEYMAP = {
   Space: 'jump',
-  ShiftLeft: 'boost', ShiftRight: 'boost',
   KeyE: 'swing',
-  KeyQ: 'zip',
-  KeyF: 'bolt',
-  KeyC: 'dive', ControlLeft: 'dive', ControlRight: 'dive',
   KeyR: 'reset',
   Escape: 'pause', KeyP: 'pause',
   KeyM: 'mute',
   KeyH: 'hud',
-  KeyN: 'time',
-  Tab: 'map',
   Enter: 'confirm', NumpadEnter: 'confirm',
   Backspace: 'back',
 }
@@ -27,8 +21,8 @@ const MOVE_KEYS = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0],
   KeyD: [1, 0], ArrowRight: [1, 0],
 }
-// Gamepad standard mapping
-const PADMAP = { 0: 'jump', 1: 'dive', 2: 'zip', 3: 'bolt', 5: 'swing', 7: 'swing', 6: 'boost', 10: 'boost', 9: 'pause', 8: 'map', 13: 'reset', 12: 'time' }
+// Gamepad standard mapping: A jump/glide, X or a right trigger/bumper swing
+const PADMAP = { 0: 'jump', 2: 'swing', 5: 'swing', 7: 'swing', 9: 'pause', 13: 'reset' }
 const PAD_DEAD = 0.16
 
 export class Input {
@@ -47,11 +41,11 @@ export class Input {
     this.padMove = { x: 0, y: 0 }
     this.touchMove = { x: 0, y: 0 }
     this.padPrev = {}
-    this.analog = { swing: 0, boost: 0 }
+    this.analog = { swing: 0 }
     this.locked = false
     this.device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'kbm'
     this.enabled = true
-    this.menuMode = false // set by the glue outside play: D-pad navigates menus instead of time/respawn
+    this.menuMode = false // set by the glue outside play: D-pad navigates menus instead of respawn
     this.wantLock = false
     this.settings = {
       sensitivity: store.get('sensitivity', 1),
@@ -150,13 +144,9 @@ export class Input {
       if (e.target !== this.canvas && !this.locked) return
       this._setDevice('kbm')
       if (e.button === 0) this._press('mouse', 'swing')
-      else if (e.button === 2) this._press('mouse', 'zip')
-      else if (e.button === 1) { e.preventDefault(); this._press('mouse', 'bolt') }
     })
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this._release('mouse', 'swing')
-      else if (e.button === 2) this._release('mouse', 'zip')
-      else if (e.button === 1) this._release('mouse', 'bolt')
     })
     window.addEventListener('mousemove', (e) => {
       if (!this.locked) return
@@ -170,7 +160,7 @@ export class Input {
       const was = this.locked
       this.locked = document.pointerLockElement === this.canvas
       if (was && !this.locked) {
-        this.src.mouse.swing = false; this.src.mouse.zip = false; this.src.mouse.bolt = false
+        this.src.mouse.swing = false
         events.emit('unlock')
       }
       if (this.locked) events.emit('lock')
@@ -254,7 +244,7 @@ export class Input {
     // gamepad
     this.padMove.x = this.padMove.y = 0
     this.padLook.x = this.padLook.y = 0
-    this.analog.swing = this.analog.boost = 0
+    this.analog.swing = 0
     const pads = navigator.getGamepads ? navigator.getGamepads() : []
     for (const gp of pads) {
       if (!gp || !gp.connected) continue
@@ -277,7 +267,6 @@ export class Input {
         const pressed = typeof b === 'object' ? (b.pressed || b.value > 0.35) : b > 0.35
         const name = PADMAP[i]
         if (i === 7) this.analog.swing = Math.max(this.analog.swing, val)
-        if (i === 6) this.analog.boost = Math.max(this.analog.boost, val)
         if (!name) continue
         const key = gp.index + ':' + i
         // release still runs in menu mode so a button held across a screen change cannot stay stuck

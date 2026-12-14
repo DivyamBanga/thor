@@ -1,5 +1,6 @@
-// TRIALS: five timed rune-ring races. Carved stone rings with gold inlay and living runes, a
-// 3-2-1 countdown, splits, medals and persistent bests. Ring passes use a swept segment test
+// TRIALS: three timed rune-ring races built for a glider: a dive from the high seat, a climb up the
+// storm's rising air, and a run down Bifröst. Carved stone rings with gold inlay and living runes,
+// a 3-2-1 countdown, splits, medals and persistent bests. Ring passes use a swept segment test
 // (last frame position -> this frame) against the ring disc, with a generous margin.
 import * as THREE from 'three'
 import { player } from '../player/state.js'
@@ -15,13 +16,10 @@ import { glowMaterial, GLSL_HEAD } from './collectibles.js'
 // ---- tuning -------------------------------------------------------------------------------------
 export const RING_RADIUS = 13 // clear opening
 const HIT_MARGIN = 3 // swept test accepts passes up to RING_RADIUS + HIT_MARGIN from the centre
-const MEDAL_SPEED = { gold: 55, silver: 42, bronze: 30 } // average m/s along the route (a route may carry its own `speed`)
-const RING_STORM = 26 // tuned so a ring pays for ~80 m of boosting or 130 m of cruising, double that cost above the soft ceiling
+const MEDAL_SPEED = { gold: 34, silver: 27, bronze: 20 } // average m/s along the route (a route may carry its own `speed`)
 const START_TRIGGER = 9 // radius of the start rune circle trigger
 const POOL = 5
 
-const gnd = (x, z) => { const h = L.groundHeight(x, z); return Number.isFinite(h) ? h : L.ISLAND.plateau }
-const G = (x, dy, z) => [x, gnd(x, z) + dy, z]
 // inward funnel around (cx, cz) from the point (sx, sz): constant ring spacing, so no ring is behind the start
 function funnel(cx, cz, sx, sz, r1, space, n, dir, y0, y1) {
   const r0 = Math.hypot(sx - cx, sz - cz), out = []
@@ -34,118 +32,58 @@ function funnel(cx, cz, sx, sz, r1, space, n, dir, y0, y1) {
   return out
 }
 
-// ---- the five routes ------------------------------------------------------------------------------
+// ---- the three routes ------------------------------------------------------------------------------
 function defineRoutes() {
   const H = L.LANDMARKS.hlidskjalf
   const routes = []
 
-  // 1. The First Thunder: down Hlidskjalf's crag in a spiral, then through the towers to the Thingstead
+  // 1. The First Thunder: off Odin's high seat and down in a spiral through the towers to the Thingstead
   routes.push({
-    id: 'thunder', name: 'The First Thunder', speed: { gold: 62, silver: 46, bronze: 32 }, // medal speeds are ~85/62/42% of what a perfect-aim boosting bot averages (73 m/s here)
+    id: 'thunder', name: 'The First Thunder', speed: { gold: 40, silver: 31, bronze: 22 },
     desc: "Leap from Odin's high seat and carve down through the city of towers to the Thingstead.",
     start: { x: H.x, z: H.z, y: L.START.y, snap: 6 },
-    rings: [
-      ...funnel(0, 40, H.x, H.z, 75, 85, 8, -1, 705, 390),
-    ],
+    rings: funnel(0, 40, H.x, H.z, 75, 85, 8, -1, 705, 390),
   })
 
-  // 2. Bifrost Run: weave over and under the burning bridge to Himinbjorg
+  // 2. Eye of the Storm: ride the rising air over Thor's hall in a widening climb, then dive for home
+  {
+    const S = L.THOR_STORM
+    const rings = funnel(S.x, S.z, 268, 140, 120, 78, 12, 1, 336, 740)
+    const e = rings[rings.length - 1]
+    for (let k = 1; k <= 4; k++) rings.push([e[0] + (5 - e[0]) * (k / 4), e[1] + (372 - e[1]) * [0.15, 0.45, 0.75, 1][k - 1], e[2] + (44 - e[2]) * (k / 4)])
+    routes.push({
+      id: 'storm', name: 'Eye of the Storm', speed: { gold: 30, silver: 23, bronze: 16 },
+      desc: "Glide into the storm over Thor's hall, ride its rising air up through the rings, then dive back to the Thingstead.",
+      start: { x: 268, z: 140, y: 322, snap: 12 },
+      rings,
+    })
+  }
+
+  // 3. Bifröst Run: down the burning road to Himinbjörg's gate, through arches standing over the deck.
+  // The road falls about as steeply as a glide, so a glider skims it; a runner on the deck passes too
   {
     const curve = new THREE.CatmullRomCurve3(L.BIFROST.points.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal')
     const len = curve.getLength()
-    const pattern = [26, 26, 26, -32, -32, -32, 26, 26, 26, -32, -32, -32, 26, 26, 26, -32, 26, 30] // over/under in runs of three: no ring-to-ring pitch reversals
-    const rings = []
-    const n = 18
-    let side = 1
     const p = new THREE.Vector3(), q = new THREE.Vector3()
+    // the crest: highest point of the road; the run starts where the road begins to fall
+    let u0 = 0, top = -Infinity
+    for (let i = 0; i <= 200; i++) { curve.getPointAt(i / 200, p); if (p.y > top) { top = p.y; u0 = i / 200 } }
+    let s0 = u0 * len
+    for (let s = s0; s < len - 300; s += 5) { curve.getPointAt(s / len, p); if (p.y < top - 3) { s0 = s; break } }
+    const s1 = len - 40, n = 10
+    const rings = []
     for (let i = 0; i < n; i++) {
-      const u = (70 + (i / (n - 1)) * (len - 140)) / len
+      const u = (s0 + 50 + (i / (n - 1)) * (s1 - s0 - 50)) / len
       curve.getPointAt(u, p); curve.getPointAt(Math.min(1, u + 0.01), q)
       const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1
-      const dy = pattern[i % pattern.length]
-      // crossing from over to under the deck means passing round its edge: park the pair beside it
-      const lo = i > 0 && pattern[(i - 1) % pattern.length] * dy < 0, hi = i < n - 1 && pattern[(i + 1) % pattern.length] * dy < 0
-      if (hi && !lo) side = Math.abs(side)
-      const lat = lo || hi ? side * 34 : 10 + Math.sin(i * 0.9) * 6
-      rings.push({ pos: [p.x + (-dz / l) * lat, p.y + dy, p.z + (dx / l) * lat], push: dy < 0 ? -1 : 1 })
+      const lat = i === n - 1 ? 0 : (i % 2 ? -10 : 10)
+      rings.push({ pos: [p.x + (-dz / l) * lat, p.y + 11, p.z + (dx / l) * lat], push: 0 })
     }
+    curve.getPointAt(s0 / len, p)
     routes.push({
-      id: 'bifrost', name: 'Bifrost Run', speed: { gold: 58, silver: 43, bronze: 30 }, // bot: 68
-      desc: 'From the gate, weave over and under the burning bridge all the way to Himinbjorg.',
-      start: { x: 0, z: 668, y: 308, snap: 14 },
-      rings,
-    })
-  }
-
-  // 3. Roots and Boughs: glide down to the first root arch, loop its tail, spiral up the air beside the
-  // World-Ash and come home along the East Bough. Ring spacing stays near 80-100 m so every ring's storm
-  // refill pays for the flight to the next one, even on the climb.
-  {
-    const Y = L.YGGDRASIL, R0 = Y.roots[0]
-    const hd = Math.hypot(R0.to[0] - Y.x, R0.to[1] - Y.z)
-    const wx = (R0.to[0] - Y.x) / hd, wz = (R0.to[1] - Y.z) / hd // along the root
-    const ux = wz, uz = -wx // across it, toward the city
-    const at = (s, a, y) => [Y.x + s * ux + a * wx, y, Y.z + s * uz + a * wz]
-    const cs = 45, ca = 0.7 * hd // the arch: ring just under the root's span
-    const R = 375, A = ca + R // the approach and the loop round the tail share one circle about (cs, A)
-    const st = { s: -236, a: 1618, y: 313 } // start in root coordinates
-    const rings = []
-    const n1 = 5, n2 = 8, total = n1 + n2 + 1, yArch = 80
-    const e0 = { s: cs - R, a: A }
-    const yAt = (i) => st.y + (yArch - st.y) * (i / total)
-    for (let k = 1; k <= n1; k++) { const f = k / (n1 + 1); rings.push(at(st.s + (e0.s - st.s) * f, st.a + (e0.a - st.a) * f, yAt(k))) }
-    for (let j = 0; j < n2; j++) { const f = Math.PI + (j * Math.PI) / 16; rings.push(at(cs + Math.cos(f) * R, A + Math.sin(f) * R, yAt(n1 + j + 1))) }
-    // the arch ring is the first of the loop about the tail
-    for (let j = 0; j <= 8; j++) { const f = 1.5 * Math.PI + (j * Math.PI) / 16; rings.push(at(cs + Math.cos(f) * R, A + Math.sin(f) * R, yArch + 6 * j)) }
-    // helix up the open air east of the tail, two turns. Flight drains twice as fast above the soft
-    // ceiling (900 m), so the upper laps and the bough use tighter spacing to keep each ring's refill ahead
-    const R2 = 150, hs = cs + R, N1 = 17, N2 = 12, sw2 = (N2 * 58) / R2, sw1 = 4 * Math.PI - sw2
-    for (let k = 1; k <= N1 + N2; k++) {
-      const f = Math.PI - (k <= N1 ? (k / N1) * sw1 : sw1 + ((k - N1) / N2) * sw2)
-      const y = k <= N1 ? 130 + 750 * (k / N1) : 880 + 405 * ((k - N1) / N2)
-      rings.push(at(hs + R2 + Math.cos(f) * R2, A + Math.sin(f) * R2, y))
-    }
-    for (let k = 0; k <= 13; k++) rings.push({ bough: 0.575 + k * 0.0304 })
-    routes.push({
-      id: 'roots', name: 'Roots and Boughs', speed: { gold: 55, silver: 41, bronze: 28 }, // bot: 64
-      desc: 'Glide under the root arch, spiral up beside the World-Ash and race home along the East Bough.',
-      start: { x: -650, z: 16, y: 320, snap: 14 },
-      rings,
-    })
-  }
-
-  // 4. Falls of Asgard: down the great river fall, skim the cliffs, loop the isle and climb back
-  {
-    const rings = [
-      G(-228, 34, 258), G(-232, 34, 360), G(-300, 34, 460), [-390, 385, 538], // a rock stands on the rim: clear it
-      [-462, 385, 606], [-505, 300, 655], [-535, 200, 700], [-555, 120, 745], [-560, 60, 800],
-    ]
-    const I = L.ISLES.find((s) => s.id === 'rune')
-    // the loop starts due east of the isle, where its tangent matches the dive's heading out of the fall
-    for (let k = 0; k < 9; k++) {
-      const a = k * 0.62
-      rings.push([I.x + Math.cos(a) * 175, 96 + k * 34, I.z + Math.sin(a) * 175])
-    }
-    rings.push([-505, 372, 712], [-400, 372, 690], [-320, 382, 670], [-240, 392, 650])
-    routes.push({
-      id: 'falls', name: 'Falls of Asgard', speed: { gold: 46, silver: 34, bronze: 24 }, // bot: 54
-      desc: 'Follow the river over the rim, dive the great waterfall and skim the cliffs, spiral the Isle of Runes and climb home.',
-      start: { x: -296, z: 128, y: 318, snap: 12 },
-      rings,
-    })
-  }
-
-  // 5. Eye of the Storm: spiral up through the vortex above Bilskirnir, then dive back through the towers
-  {
-    const S = L.THOR_STORM
-    const rings = funnel(S.x, S.z, 268, 140, 150, 80, 10, 1, 385, 780)
-    // the spiral ends heading west: plunge straight back to the Thingstead
-    const e = rings[rings.length - 1]
-    for (let k = 1; k <= 4; k++) rings.push([e[0] + (5 - e[0]) * (k / 4), e[1] + (370 - e[1]) * [0.1, 0.4, 0.72, 1][k - 1], e[2] + (44 - e[2]) * (k / 4)])
-    routes.push({
-      id: 'storm', name: 'Eye of the Storm', speed: { gold: 64, silver: 48, bronze: 32 }, // bot: 75
-      desc: "Spiral up the vortex over Thor's hall, then plunge back through the towers of the city.",
-      start: { x: 268, z: 140, y: 322, snap: 12 },
+      id: 'bifrost', name: 'Bifröst Run', speed: { gold: 26, silver: 21, bronze: 15 },
+      desc: 'Down the burning bridge to the gate of Himinbjörg: skim the road through the arches.',
+      start: { x: p.x, z: p.z, y: p.y, snap: 10 },
       rings,
     })
   }
@@ -369,33 +307,13 @@ const fmt = (t) => {
 }
 
 // bump when routes are re-laid: a record set on another layout no longer counts
-const ROUTES_V = 2
+const ROUTES_V = 3
 
 export function createTrials(ctx, fx, P) {
   const routes = defineRoutes()
   const saved = store.get('trials', {}) || {}
   const hasBVH = !!ctx.collision.bvh
   const v = new THREE.Vector3()
-
-  // a ring just above the East Bough at fraction t of its length: the bough meanders, so find its
-  // real spine by sweeping rays across it
-  const down = new THREE.Vector3(0, -1, 0), ro = new THREE.Vector3()
-  function boughRing(t) {
-    const Y = L.YGGDRASIL, b = Y.boughs[0]
-    const x = Y.x + (b.end[0] - Y.x) * t, z = Y.z + (b.end[2] - Y.z) * t, y = b.from + (b.end[1] - b.from) * t + b.sag * Math.sin(Math.PI * t)
-    const l = Math.hypot(b.end[0] - Y.x, b.end[2] - Y.z), px = -(b.end[2] - Y.z) / l, pz = (b.end[0] - Y.x) / l
-    let top = y + 34, off = 0
-    if (hasBVH) {
-      const hit = (o) => { const d = ctx.collision.raycast(ro.set(x + px * o, y + 200, z + pz * o), down, 400); return Number.isFinite(d) ? y + 200 - d : -1e9 }
-      let seed = null, gap = 70 // the hit nearest the expected height is the spine, not a side branch
-      for (let o = -150; o <= 150; o += 10) { const g = Math.abs(hit(o) - y); if (g < gap) { gap = g; seed = o } }
-      if (seed != null) {
-        top = -1e9
-        for (let o = seed - 30; o <= seed + 30; o += 10) { const h = hit(o); if (Math.abs(h - y) < 70 && h > top) { top = h; off = o } }
-      }
-    }
-    return [x + px * off, top + 120, z + pz * off] // the bough is wrapped in leaf masses about 100 m deep: ride above them
-  }
 
   // ---- resolve routes: start spots, ring pushing, normals, length, medals ----
   for (const r of routes) {
@@ -406,7 +324,7 @@ export function createTrials(ctx, fx, P) {
     else { const g = P.gh(r.start.x, r.start.z); if (g != null && r.start.y < g + 40 && r.id !== 'thunder') sy = g }
     r.startPos = new THREE.Vector3(r.start.x, sy, r.start.z)
     r.rings = r.rings.map((e) => {
-      const pos = Array.isArray(e) ? e : e.bough != null ? boughRing(e.bough) : e.pos
+      const pos = Array.isArray(e) ? e : e.pos
       const push = Array.isArray(e) || e.push == null ? 1 : e.push
       v.set(pos[0], pos[1], pos[2])
       if (hasBVH) {
@@ -610,7 +528,6 @@ export function createTrials(ctx, fx, P) {
     const delta = bs && bs[idx] != null ? split - bs[idx] : null
     game.trial.splits.push(split)
     game.trial.delta = delta
-    api.addStorm(RING_STORM, 'ring')
     const slot = slots[idx % POOL]
     if (slot.ring === idx) slot.flash = 1
     fx.halo.pop(ring.c.x, ring.c.y, ring.c.z, 34, 1.0, 0.76, 0.34, 0.8)
@@ -645,7 +562,7 @@ export function createTrials(ctx, fx, P) {
     }
   })
 
-  const PAUSED = new Set(['pause', 'results', 'journal', 'settings', 'map', 'title'])
+  const PAUSED = new Set(['pause', 'results', 'settings', 'title'])
   function update(dt, time) {
     T.pulseT = time
     const paused = PAUSED.has(game.screen)

@@ -928,10 +928,10 @@ const CH = {
 }
 const NCH = 35
 const ARM = [CH.ARM0, CH.ARM1], LEG = [CH.LEG0, CH.LEG1]
-const ST = { ground: 0, air: 1, swing: 2, fly: 3, glide: 4, dive: 5, zip: 6, slam: 7 }
-const NST = 8
-// hammer holds weight the heading to the velocity direction
-const ST_VEL = [0, 0.25, 1, 1, 1, 1, 1, 0]
+const ST = { ground: 0, air: 1, swing: 2, glide: 3, tumble: 4 }
+const NST = 5
+// how much each state turns the body to the velocity direction (a tumble keeps its heading)
+const ST_VEL = [0, 0.25, 1, 1, 0]
 
 function restPose(P) {
   P.fill(0)
@@ -1055,14 +1055,14 @@ export function createThor(ctx) {
   let curState = ST.air, firstFrame = true
   const fs = {
     phase: 0, cycle: 2, gaitB: 0, runF: 0, lean: 0, accF: 0, av: 0, sq: 0, heading: 0, tilt: 0, roll: 0, twist: 0,
-    yawRate: 0, prevHeading: 0, hoverW: 1, boostW: 0, glowEye: 0, stormP: 0,
+    yawRate: 0, prevHeading: 0, glowEye: 0, stormP: 0, flare: 0, spin: 0,
     catchT: 9, catchC: 0, catchPow: 1, catchSide: 1,
     swingTilt: 0, swingRoll: 0, kick: 0, velTilt: 0, castHold: 0, castSide: 1,
     flipT: 9, flipKind: 0, flipCount: 0, lastRel: player.release.time, tuckW: 0, lookYaw: 0, lookPitch: 0,
   }
   const prevVel = new THREE.Vector3(), lastPos = new THREE.Vector3(), prevRoot = new THREE.Vector3()
   const ovW = [0, 0], ovKind = [0, 0], ovTgt = [0, 0]
-  const OV = { NONE: 0, ANCHOR: 1, CAST: 2, ZIP: 3, SLAM: 4, TWO: 5 }
+  const OV = { NONE: 0, ANCHOR: 1, CAST: 2 }
   // hammer flight state
   const ham = { mode: 'held', t: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), last: false, home: 1, swirl: 1, warps: 0, bow: new THREE.Vector3() }
   const hh = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() } // currently held transform
@@ -1169,83 +1169,34 @@ export function createThor(ctx) {
     P[CH.HOLD] = 0
   }
 
-  function poseFly(P) {
-    restPose(P)
-    const hov = fs.hoverW, cru = 1 - hov, bst = fs.boostW
-    const bobT = fs._time
-    // hover: upright, weightless, relaxed limbs
-    const hv = Math.sin(bobT * 2.1)
-    setLeg(P, 0, 0.12 + 0.05 * hv, 0.1, 0.4 + 0.1 * hv, -0.65)
-    setLeg(P, 1, -0.1 - 0.05 * hv, 0.14, 0.3 - 0.05 * hv, -0.7)
-    setArm(P, 0, lerp(0.25 + 0.06 * hv, 0.2 - 0.3 * bst, cru), lerp(0.55, 0.1, cru), 0.93)
-    setArm(P, 1, lerp(0.55 + 0.05 * hv, 3.05, cru), lerp(0.4, 0.07 + 0.03 * (1 - bst), cru), 0.985)
-    // cruise: legs together, pointed
-    for (let s = 0; s < 2; s++) {
-      const o = LEG[s]
-      P[o] = lerp(P[o], -0.04 - 0.06 * bst, cru); P[o + 1] = lerp(P[o + 1], 0.01, cru)
-      P[o + 2] = lerp(P[o + 2], 0.1 + 0.12 * s, cru); P[o + 3] = lerp(P[o + 3], -0.95, cru)
-    }
-    P[CH.TILT] = lerp(0.14, fs.velTilt + 0.05 * bst, cru)
-    P[CH.CHX] = 0.18 * cru; P[CH.SPX] = 0.1 * cru * (1 - 0.5 * bst)
-    P[CH.NKX] = 0.5 * cru * (1 - 0.4 * bst); P[CH.HDX] = 0.5 * cru * (1 - 0.4 * bst)
-    P[CH.PIVOT] = 1
-    P[CH.HOLD] = lerp(0.2, 1, cru)
-    P[CH.LIFT] = 0.045 * Math.sin(bobT * 2.1 + 1) * hov
-  }
-
   function poseGlide(P) {
     restPose(P)
     const t = fs._time, fl = Math.sin(t * 2.6) * 0.05
-    setArm(P, 0, -0.18 + fl, 1.52, 0.99)
-    setArm(P, 1, -0.18 - fl, 1.52, 0.99)
-    setLeg(P, 0, -0.18, 0.2, 0.25, -0.8)
-    setLeg(P, 1, -0.28, 0.2, 0.3, -0.8)
-    P[CH.TILT] = clamp(fs.velTilt, 1.7, 2.1)
+    // flaring (S) or stalling: body pitches up, arms sweep forward to catch the air
+    const up = Math.max(fs.flare, player.stall)
+    setArm(P, 0, lerp(-0.18 + fl, 0.55, up), lerp(1.52, 1.25, up), 0.99)
+    setArm(P, 1, lerp(-0.18 - fl, 0.55, up), lerp(1.52, 1.25, up), 0.99)
+    setLeg(P, 0, lerp(-0.18, 0.25, up), 0.2, lerp(0.25, 0.6, up), -0.8)
+    setLeg(P, 1, lerp(-0.28, 0.1, up), 0.2, lerp(0.3, 0.5, up), -0.8)
+    P[CH.TILT] = lerp(clamp(fs.velTilt, 1.7, 2.1), 1.05, up)
     P[CH.CHX] = 0.22; P[CH.SPX] = 0.12
-    P[CH.NKX] = 0.55; P[CH.HDX] = 0.5
+    P[CH.NKX] = lerp(0.55, 0.2, up); P[CH.HDX] = lerp(0.5, 0.15, up)
     P[CH.PIVOT] = 1; P[CH.HOLD] = 0.1
   }
 
-  function poseDive(P) {
+  // crashed: curled up, rolling about player.tumbleAxis (applied to the whole rig in update)
+  function poseTumble(P) {
     restPose(P)
-    setArm(P, 0, 3.05, -0.02, 0.995)
-    setArm(P, 1, 3.05, 0.02, 0.995)
-    setLeg(P, 0, -0.03, 0.0, 0.08, -1.0)
-    setLeg(P, 1, -0.03, 0.0, 0.14, -1.0)
-    P[CH.TILT] = clamp(fs.velTilt, 0.2, PI - 0.04)
-    P[CH.CHX] = 0.12; P[CH.NKX] = 0.35; P[CH.HDX] = 0.3
-    P[CH.PIVOT] = 1; P[CH.HOLD] = 1
-    P[CH.TWIST] = 0
+    for (let s = 0; s < 2; s++) setLeg(P, s, 1.35, 0.14 + 0.06 * s, 2.1, -0.4)
+    setArm(P, 0, 0.9, 0.35, 0.72)
+    setArm(P, 1, 1.1, 0.3, 0.74)
+    P[CH.SPX] = -0.55; P[CH.CHX] = -0.32; P[CH.NKX] = 0.45; P[CH.HDX] = 0.3
+    P[CH.TILT] = 0
+    P[CH.PIVOT] = 1; P[CH.LIFT] = -0.62
+    P[CH.HOLD] = 0.4
   }
 
-  function poseZip(P) {
-    restPose(P)
-    setArm(P, 1, 3.0, 0.15, 0.995)
-    setArm(P, 0, -0.5, 0.45, 0.95)
-    setLeg(P, 0, -0.5, 0.05, 0.6, -0.8)
-    setLeg(P, 1, -0.3, 0.1, 0.35, -0.8)
-    P[CH.TILT] = clamp(fs.velTilt * 0.92, 0.3, 2.6)
-    P[CH.SPX] = 0.1; P[CH.CHX] = 0.12
-    P[CH.NKX] = 0.4; P[CH.HDX] = 0.4
-    P[CH.PIVOT] = 1; P[CH.HOLD] = 1
-  }
-
-  function poseSlam(P) {
-    restPose(P)
-    const t = player.modeTime
-    const drop = 0.5 + 0.12 * Math.exp(-t * 9) - 0.12 * sstep(0.3, 0.5, t) + 0.0
-    crouch(P, drop)
-    setLeg(P, 0, P[LEG[0]] - 0.15, 0.2, P[LEG[0] + 2] + 0.1, P[LEG[0] + 3])
-    setLeg(P, 1, P[LEG[1]] + 0.35, 0.16, P[LEG[1] + 2] - 0.3, P[LEG[1] + 3])
-    P[CH.SPX] = -0.7; P[CH.CHX] = -0.3; P[CH.NKX] = 0.55; P[CH.HDX] = 0.55
-    P[CH.TILT] = 0.12
-    setArm(P, 0, -0.5, 1.0, 0.95)
-    setArm(P, 1, 0.9, 0.2, 0.97)
-    P[CH.HOLD] = 1
-    P[CH.PIVOT] = 0
-  }
-
-  const POSE_FN = [poseGround, poseAir, poseSwing, poseFly, poseGlide, poseDive, poseZip, poseSlam]
+  const POSE_FN = [poseGround, poseAir, poseSwing, poseGlide, poseTumble]
   const tuckPose = new Float32Array(NCH)
   restPose(tuckPose)
   for (let s = 0; s < 2; s++) { setLeg(tuckPose, s, 1.5, 0.12, 2.3, -0.4); setArm(tuckPose, s, 1.0, 0.25, 0.7) }
@@ -1253,13 +1204,10 @@ export function createThor(ctx) {
 
   function pickState() {
     const m = player.mode
-    if (m === 'slam') return ST.slam
-    if (m === 'zip' || player.zipTarget) return ST.zip
+    if (m === 'tumble') return ST.tumble
     if (m === 'swing' && player.anchor) return ST.swing
-    if (m === 'dive' || player.diving) return ST.dive
-    if (m === 'glide' || player.gliding) return ST.glide
-    if (m === 'fly' || player.flying) return ST.fly
-    if (m === 'ground' || (player.grounded && m !== 'wall')) return ST.ground
+    if (m === 'glide') return ST.glide
+    if (m === 'ground' || player.grounded) return ST.ground
     return ST.air
   }
 
@@ -1313,7 +1261,7 @@ export function createThor(ctx) {
     if (firstFrame) { stW.fill(0); stW[target] = 1; curState = target }
     if (target !== curState) curState = target
     for (let i = 0; i < NST; i++) {
-      const tau = i === ST.ground || i === ST.slam ? 0.11 : i === ST.air ? 0.14 : 0.2
+      const tau = i === ST.ground ? 0.11 : i === ST.tumble ? 0.08 : i === ST.air ? 0.14 : 0.2
       const want = i === target ? 1 : 0
       const dw = dt / (want ? tau : 0.18)
       stW[i] += clamp(want - stW[i], -dw, dw)
@@ -1337,8 +1285,7 @@ export function createThor(ctx) {
     fs.av = damp(fs.av, avT, 8, dt)
     fs.sq = damp(fs.sq, clamp(player.landImpact, 0, 1), player.landImpact > fs.sq ? 28 : 7, dt)
     fs.velTilt = spd > 1.5 ? Math.acos(clamp(vel.y / spd, -1, 1)) : 0.1
-    fs.hoverW = damp(fs.hoverW, 1 - sstep(5, 13, spd), 6, dt)
-    fs.boostW = damp(fs.boostW, player.boosting ? 1 : 0, 6, dt)
+    fs.flare = damp(fs.flare, player.mode === 'glide' && player.move.y < -0.3 ? 1 : 0, 6, dt)
     // kick near the bottom of the swing arc
     fs.kick = Math.exp(-Math.pow(player.swingPhase / 0.34, 2))
 
@@ -1373,8 +1320,8 @@ export function createThor(ctx) {
     fs.catchC = fs.catchT < 0.6 ? Math.exp(-8 * fs.catchT) * Math.cos(17 * fs.catchT) * fs.catchPow : 0
     F[CH.CHX] -= 0.09 * fs.catchC
 
-    // head follows the camera a little while grounded or hovering
-    const calm = stE[ST.ground] / wsum + 0.6 * (stE[ST.air] / wsum) + stE[ST.fly] / wsum * fs.hoverW
+    // head follows the camera a little while grounded or in the air
+    const calm = stE[ST.ground] / wsum + 0.6 * (stE[ST.air] / wsum)
     const rel = wrapPi(player.lookYaw - fs.heading)
     fs.lookYaw = damp(fs.lookYaw, clamp(rel, -1.0, 1.0) * calm, 7, dt)
     fs.lookPitch = damp(fs.lookPitch, clamp(player.lookPitch, -0.6, 0.6) * calm, 7, dt)
@@ -1406,7 +1353,7 @@ export function createThor(ctx) {
       fs.swingTilt = clamp(Math.atan2(fwd, Math.max(v1.y, 0.05)) * 0.9 + 0.1, -0.7, 1.35)
       fs.swingRoll = clamp(Math.atan2(-rgt, Math.max(v1.y, 0.05)) * 0.8, -0.8, 0.8)
     }
-    const bankG = (0.65 * (stE[ST.fly] + stE[ST.glide]) + 0.3 * (stE[ST.ground] + stE[ST.air]) + 0.25 * (stE[ST.dive] + stE[ST.zip])) / wsum
+    const bankG = (0.65 * stE[ST.glide] + 0.3 * (stE[ST.ground] + stE[ST.air])) / wsum
     const bankPhys = Math.atan(fs.yawRate * Math.max(flat, 2) / 9.81) * bankG
     F[CH.ROLL] += bankPhys
 
@@ -1417,6 +1364,10 @@ export function createThor(ctx) {
     // ---- rig: orientation about the pivot (feet on the ground, chest in flight)
     qRig.setFromEuler(m4e(fs.heading, -(fs.tilt + flipAng), fs.roll))
     if (fs.twist + corkAng !== 0) { q1.setFromAxisAngle(AXY, fs.twist + corkAng); qRig.multiply(q1) }
+    // a crash rolls the whole body about the slide's cross axis; afterwards the roll unwinds to upright
+    if (target === ST.tumble) fs.spin = player.tumbleSpin
+    else fs.spin = wrapPi(fs.spin) * Math.exp(-12 * dt)
+    if (Math.abs(fs.spin) > 1e-3) { q1.setFromAxisAngle(player.tumbleAxis, fs.spin); qRig.premultiply(q1) }
     const pivotY = clamp(F[CH.PIVOT], 0, 1) * 1.25
     v1.set(0, 1.25 - pivotY, 0).applyQuaternion(qRig)
     figure.position.copy(rp)
@@ -1444,10 +1395,7 @@ export function createThor(ctx) {
     const castActive = player.casting > 0 || fs.castHold > 0
     ovTgt[0] = 0; ovTgt[1] = 0
     if (target === ST.swing) { ovTgt[strapSide] = 1; ovKind[strapSide] = OV.ANCHOR }
-    if (castActive && target !== ST.slam && target !== ST.zip) { ovTgt[strapSide] = 1; ovKind[strapSide] = OV.CAST }
-    if (target === ST.zip) { ovTgt[1] = 1; ovKind[1] = OV.ZIP }
-    if (target === ST.slam) { ovTgt[1] = 1; ovKind[1] = OV.SLAM }
-    if (target === ST.dive) { const w = sstep(0.12, 0.5, player.slamCharge); if (w > ovTgt[0]) { ovTgt[0] = w; ovKind[0] = OV.TWO } }
+    if (castActive && target !== ST.tumble) { ovTgt[strapSide] = 1; ovKind[strapSide] = OV.CAST }
     invChest.copy(chest.matrixWorld).invert()
     for (let si = 0; si < 2; si++) {
       const s = 1 - si // right arm first (the left may reach for its grip)
@@ -1463,7 +1411,6 @@ export function createThor(ctx) {
         const reach = 0.985 * (ARM_UP + ARM_LO)
         let have = false
         if (k === OV.ANCHOR && player.anchor) v2.copy(player.anchor), have = true
-        else if (k === OV.ZIP && player.zipTarget) v2.copy(player.zipTarget), have = true
         else if (k === OV.CAST) {
           v2.copy(player.castTarget); have = true
         }
@@ -1480,12 +1427,6 @@ export function createThor(ctx) {
             v1.copy(v2).multiplyScalar(reach).add(shoulderC[s])
             tgtC.lerp(v1, ovW[s])
           }
-        } else if (k === OV.SLAM) {
-          v2.set(-Math.sin(player.facing) * 0.6, 0.4, -Math.cos(player.facing) * 0.6).add(rp).applyMatrix4(invChest)
-          tgtC.lerp(v2, ovW[s])
-        } else if (k === OV.TWO) {
-          gripWorld(1, v2).applyMatrix4(invChest)
-          tgtC.lerp(v2, ovW[s])
         }
       }
       if (fs.catchC !== 0 && s === fs.catchSide) { // hand yanked back and down by the returning hammer
@@ -1528,9 +1469,9 @@ export function createThor(ctx) {
     cape.step(dt, time, chest, rp, groundY, -vel.x + U.uWind.value.x * 1.5, -vel.y, -vel.z + U.uWind.value.y * 1.5, spd)
     cape.updateMesh()
 
-    // ---- glow
-    const sp = clamp(player.storm / Math.max(1, player.stormMax), 0, 1)
-    fs.stormP = damp(fs.stormP, sp, 6, dt)
+    // ---- glow: Mjolnir's runes and Thor's eyes charge up with speed
+    const sp = sstep(18, 70, spd)
+    fs.stormP = damp(fs.stormP, sp, 3, dt)
     U.uStormPower.value = fs.stormP
     const eyeT = sstep(0.68, 0.85, sp)
     fs.glowEye = damp(fs.glowEye, eyeT, 5, dt)

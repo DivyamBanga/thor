@@ -4,11 +4,7 @@ import { h } from './util.js'
 
 const BUTTONS = [
   { a: 'swing', label: 'SWING', rune: 'ᚦ', cls: 'swing' },
-  { a: 'jump', label: 'FLY', rune: 'ᚨ', cls: 'jump' },
-  { a: 'boost', label: 'BOOST', rune: 'ᛏ', cls: 'boost' },
-  { a: 'dive', label: 'DIVE', rune: 'ᛉ', cls: 'dive' },
-  { a: 'zip', label: 'ZIP', rune: 'ᚲ', cls: 'zip' },
-  { a: 'bolt', label: 'BOLT', rune: 'ᛋ', cls: 'bolt' },
+  { a: 'jump', label: 'JUMP', rune: 'ᚨ', cls: 'jump' },
   { a: 'pause', label: 'II', rune: '', cls: 'pausebtn' },
 ]
 

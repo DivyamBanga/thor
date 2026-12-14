@@ -19,7 +19,7 @@ function chain(ac, src, type, f, q, out, pan = 0) {
 }
 const sm = (p, v, now, tc) => p.setTargetAtTime(v, now, tc)
 
-// st: { speed, alt (m above surface), flying, boosting, diving, tether (bool) }
+// st: { speed, alt (m above surface), gliding, tether (bool) }
 export function createLayers(ac, ambOut, sfxOut) {
   const rumble = chain(ac, loopNoise(ac, 'brown'), 'lowpass', 120, 0.7, ambOut)
   const midL = chain(ac, loopNoise(ac, 'pink'), 'bandpass', 500, 0.6, ambOut, -0.55)
@@ -27,21 +27,18 @@ export function createLayers(ac, ambOut, sfxOut) {
   const whistA = chain(ac, loopNoise(ac, 'white'), 'bandpass', 1800, 9, ambOut, -0.25)
   const whistB = chain(ac, loopNoise(ac, 'white'), 'bandpass', 2400, 7, ambOut, 0.3)
 
-  // electric flight roar: two detuned saws a fifth apart + band noise + crackle
+  // glide: air over the cape, a band of pink noise with a flutter that quickens with speed
   const fly = ac.createGain(); fly.gain.value = 0 // connected to sfxOut only while active (idle layers cost nothing)
   let flyOn = false, flyOffAt = 0, humOn = false, humOffAt = 0
-  const flyLp = ac.createBiquadFilter(); flyLp.type = 'lowpass'; flyLp.frequency.value = 300; flyLp.Q.value = 2.5
-  flyLp.connect(fly)
-  const flyOsc = [0, 1, 2, 3].map((i) => {
-    const o = ac.createOscillator(); o.type = 'sawtooth'
-    o.frequency.value = 55 * (i < 2 ? 1 : 1.5); o.detune.value = i % 2 ? 9 : -9
-    const g = ac.createGain(); g.gain.value = 0.22
-    o.connect(g); g.connect(flyLp); o.start()
-    return o
-  })
-  const flyNoise = chain(ac, loopNoise(ac, 'pink'), 'bandpass', 800, 1.4, fly)
+  const flutter = ac.createGain(); flutter.gain.value = 0.7
+  flutter.connect(fly)
+  const flutLfo = ac.createOscillator(), flutDepth = ac.createGain()
+  flutLfo.frequency.value = 8; flutDepth.gain.value = 0.25
+  flutLfo.connect(flutDepth); flutDepth.connect(flutter.gain); flutLfo.start()
+  const flyNoise = chain(ac, loopNoise(ac, 'pink'), 'bandpass', 800, 1.1, flutter)
   flyNoise.g.gain.value = 0.9
-  const crack = chain(ac, loopNoise(ac, 'white'), 'highpass', 3500, 0.7, fly)
+  const flyLow = chain(ac, loopNoise(ac, 'brown'), 'lowpass', 220, 0.7, flutter)
+  flyLow.g.gain.value = 0.8
 
   // tether hum: buzzing saw pair with 50-ish Hz amplitude modulation and a singing partial
   const hum = ac.createGain(); hum.gain.value = 0
@@ -75,22 +72,19 @@ export function createLayers(ac, ambOut, sfxOut) {
       const mf = 380 + 1500 * sn + 200 * g2
       sm(midL.bq.frequency, mf, now, 0.3); sm(midR.bq.frequency, mf * 1.12, now, 0.3)
       const ws = clamp01((sn - 0.2) / 0.8)
-      const wh = (0.004 * af * g3 + 0.14 * ws * ws * (0.7 + 0.3 * g3) * (0.85 + 0.35 * af) + (st.diving ? 0.07 * sn : 0)) * 1
+      const wh = 0.004 * af * g3 + 0.14 * ws * ws * (0.7 + 0.3 * g3) * (0.85 + 0.35 * af)
       sm(whistA.g.gain, wh, now, 0.2); sm(whistB.g.gain, wh * 0.6, now, 0.2)
-      const wf = 1500 + 2300 * sn + 350 * g3 + (st.diving ? 500 * sn : 0)
+      const wf = 1500 + 2300 * sn + 350 * g3
       sm(whistA.bq.frequency, wf, now, 0.25); sm(whistB.bq.frequency, wf * 1.31, now, 0.25)
 
-      // flight roar
-      const fl = st.flying ? 1 : 0, bo = fl && st.boosting ? 1 : 0
+      // glide wind: the sustained loop stays under the cast/release cues
+      const fl = st.gliding ? 1 : 0
       if (fl) { if (!flyOn) { fly.connect(sfxOut); flyOn = true } flyOffAt = now + 2.4 }
       else if (flyOn && now > flyOffAt) { fly.disconnect(); flyOn = false }
-      const fa = fl * (0.15 + 0.05 * bo + 0.05 * sn) // boost lifts the roar, but the sustained loop stays under the cast/release cues
-      sm(fly.gain, fa, now, fl ? 0.18 : 0.4)
-      const ff = (46 + st.speed * 0.32) * (1 + 0.3 * bo)
-      for (let i = 0; i < 4; i++) sm(flyOsc[i].frequency, ff * (i < 2 ? 1 : 1.5), now, 0.2)
-      sm(flyLp.frequency, 260 + 420 * bo + st.speed * 5, now, 0.2)
-      sm(flyNoise.bq.frequency, 650 + st.speed * 7 + 500 * bo, now, 0.2)
-      sm(crack.g.gain, fl * Math.random() * Math.random() * (0.7 + 0.3 * bo), now, 0.012)
+      sm(fly.gain, fl * (0.1 + 0.14 * sn), now, fl ? 0.25 : 0.4)
+      sm(flyNoise.bq.frequency, 600 + st.speed * 18, now, 0.2)
+      sm(flutLfo.frequency, 6 + st.speed * 0.22, now, 0.3)
+      sm(flutDepth.gain, 0.15 + 0.35 * sn, now, 0.3)
 
       // tether hum
       const th = st.tether ? 1 : 0

@@ -31,7 +31,7 @@ export const U = {
   uNight: { value: 0 },
   uAurora: { value: 0.55 },
   uDetail: { value: 1 }, // procedural detail strength, lowered on weak GPUs
-  uStormPower: { value: 0 }, // Thor's charge 0..1, used by runes and hammer glow
+  uStormPower: { value: 0 }, // Thor's charge 0..1 (rises with speed), used by runes and hammer glow
 }
 
 // Time-of-day presets. Values are artistic and tuned for AgX tone mapping.

@@ -1,11 +1,10 @@
-// Menu screens (title, pause, settings, trials, journal, controls, credits, trial results) and the
+// Menu screens (title, pause, settings, trials, controls, credits, trial results) and the
 // keyboard / gamepad / pointer navigation shared by all of them.
 import { events } from '../core/events.js'
-import { store } from '../core/storage.js'
 import { game } from '../game/state.js'
-import { h, panel, setText, fmtTime, renderHint, medalSvg, FUTHARK } from './util.js'
+import { h, panel, fmtTime, renderHint, medalSvg } from './util.js'
 
-const VERSE = 'The hammer sings upon the storm-road, and the cloud-sea falls away.'
+const VERSE = 'The hammer sings upon the wind-road, and the cloud-sea falls away.'
 
 const SETTINGS = [
   { group: 'Controls' },
@@ -26,17 +25,13 @@ const SETTINGS = [
 
 const CONTROLS = [
   ['Move', 'W A S D', 'Left stick'],
-  ['Look', 'Mouse', 'Right stick'],
-  ['Swing (hold)', 'LMB / E', 'RT / RB'],
-  ['Jump, fly (hold in air)', 'Space', 'A'],
-  ['Boost', 'Shift', 'LT / L3'],
-  ['Dive and slam', 'C / Ctrl', 'B'],
-  ['Zip', 'RMB / Q', 'X'],
-  ['Lightning', 'F / MMB', 'Y'],
+  ['Look (and steer a glide)', 'Mouse', 'Right stick'],
+  ['Jump', 'Space', 'A'],
+  ['Glide (hold in the air)', 'Space', 'A'],
+  ['Dive / flare while gliding', 'W / S', 'Left stick'],
+  ['Swing (hold)', 'LMB / E', 'RT / RB / X'],
   ['Respawn', 'R', 'D-pad Down'],
-  ['Map', 'Tab', 'Back'],
   ['Pause', 'Esc / P', 'Start'],
-  ['Time of day', 'N', 'D-pad Up'],
   ['Hide HUD', 'H', ''],
   ['Mute', 'M', ''],
 ]
@@ -52,7 +47,7 @@ export function createMenus(ui) {
     const scrim = h('div', 'scrim')
     el.append(scrim)
     ui.screensEl.append(el)
-    const s = { name, el, items: [], focus: -1, cols: 1, clearOnLeave: false, back: null, hints: [] }
+    const s = { name, el, items: [], focus: -1, clearOnLeave: false, back: null, hints: [] }
     S[name] = s
     return s
   }
@@ -127,7 +122,6 @@ export function createMenus(ui) {
     }
     mk('Play', 'ᚦ', () => A().start(), 'primary')
     mk('Trials', 'ᛏ', () => open('trials'))
-    mk('Journal', 'ᚱ', () => open('journal'))
     mk('Settings', 'ᛜ', () => open('settings'))
     mk('Credits', 'ᛟ', () => open('credits'))
     const begin = h('div', 'begin')
@@ -156,9 +150,7 @@ export function createMenus(ui) {
     mk('Resume', 'ᚦ', () => A().resume(), 'primary')
     mk('Respawn', 'ᚱ', () => { A().respawn(); A().resume() })
     mk('Abandon trial', 'ᛉ', () => { A().quitTrial(); A().resume() })
-    mk('Map', 'ᛗ', () => A().openMap())
     mk('Trials', 'ᛏ', () => open('trials'))
-    mk('Journal', 'ᚲ', () => open('journal'))
     mk('Settings', 'ᛜ', () => open('settings'))
     mk('Controls', 'ᚹ', () => open('controls'))
     mk('Quit to title', 'ᛉ', () => A().quitToTitle(), 'quiet')
@@ -293,7 +285,6 @@ export function createMenus(ui) {
       armed = 0
       reset.textContent = 'Reset progress'
       reset.classList.remove('armed')
-      store.remove('runes'); runes.length = 0
       ui.resetTutorial && ui.resetTutorial()
       A().resetProgress()
       events.emit('toast', { title: 'Progress reset', text: 'The saga begins anew.', kind: 'info' })
@@ -320,7 +311,7 @@ export function createMenus(ui) {
   let trialSig = ''
   {
     const pn = panel('wide')
-    pn.append(head('TRIALS', 'rune-ring races through the storm'))
+    pn.append(head('TRIALS', 'rune-ring races on the wind'))
     trials.list = h('div', 'rows trial-list')
     pn.append(trials.list)
     const foot = h('div', 'p-foot')
@@ -358,101 +349,11 @@ export function createMenus(ui) {
     }
   }
 
-  // ------------------------------------------------------------------ journal
-  const journal = makeScreen('journal')
-  const runes = store.get('runes', [])
-  events.on('rune', (e) => {
-    if (!e) return
-    const id = e.id != null ? e.id : e.title
-    if (!runes.some((r) => r.id === id)) {
-      runes.push({ id, title: e.title || 'Runestone', verse: e.verse || '' })
-      store.set('runes', runes)
-    }
-  })
-  {
-    const pn = panel('wide journal-panel')
-    pn.append(head('JOURNAL', 'verses of the runestones, and the tally of the saga'))
-    const stats = h('div', 'j-stats')
-    const stat = (rune, name) => {
-      const c = h('div', 'j-stat')
-      const n = h('span', 'js-n')
-      const bar = h('i', 'js-bar'), fill = h('b')
-      bar.append(fill)
-      c.append(h('span', 'js-rune', rune), h('div', 'js-body', ''), n)
-      c.querySelector('.js-body').append(h('div', 'js-name', name), bar)
-      stats.append(c)
-      return { n, fill }
-    }
-    const stA = stat('ᚠ', 'Golden apples of Iðunn')
-    const stR = stat('ᚱ', 'Runestones read')
-    const stB = stat('ᚲ', 'Beacons lit')
-    const stS = h('div', 'j-stat saga-best')
-    stS.append(h('span', 'js-rune', 'ᛊ'), h('div', 'js-body'), h('span', 'js-n', '0'))
-    stS.querySelector('.js-body').append(h('div', 'js-name', 'Best saga score'))
-    stats.append(stS)
-    const body = h('div', 'j-body')
-    const grid = h('div', 'j-stones')
-    const detail = h('div', 'j-detail')
-    const dRune = h('div', 'jd-rune')
-    const dTitle = h('div', 'jd-title')
-    const dVerse = h('div', 'jd-verse')
-    detail.append(dRune, dTitle, h('div', 'divider'), dVerse)
-    body.append(grid, detail)
-    pn.append(stats, body)
-    const foot = h('div', 'p-foot')
-    const bk = h('button', 'btn small', 'Back')
-    bk.type = 'button'
-    foot.append(navHint(journal, foot), bk)
-    pn.append(foot)
-    journal.el.append(pn)
-    journal.cols = 4
-    let sig = ''
-    let sel = 0
-    const showStone = (i, list) => {
-      const r = list[i]
-      sel = i
-      dRune.textContent = r ? FUTHARK[i % FUTHARK.length] : 'ᛜ'
-      dRune.classList.toggle('lock', !r)
-      dTitle.textContent = r ? r.title : 'Undiscovered'
-      dVerse.textContent = r ? (r.verse || 'The carving is worn faint, but the stone remembers you.') : 'A runestone waits somewhere in Asgard. Find it, and its verse will be written here.'
-    }
-    journal.onFocus = (i) => { if (i >= 0 && i < journal.stones) showStone(i, journal.list) }
-    journal.sync = () => {
-      const c = game.collect
-      const total = c.runesTotal
-      const list = runes.slice(0, total)
-      while (list.length < Math.min(total, c.runes)) list.push({ id: 'x' + list.length, title: 'Weathered runestone', verse: '' })
-      const s = `${list.map((r) => r.id).join(',')}|${total}|${c.apples}|${c.applesTotal}|${c.runes}|${c.beacons}|${c.beaconsTotal}|${game.saga.best}`
-      if (s === sig) return
-      sig = s
-      journal.list = list
-      journal.stones = total
-      setText(stA.n, `${c.apples} / ${c.applesTotal}`); stA.fill.style.transform = `scaleX(${c.apples / c.applesTotal || 0})`
-      setText(stR.n, `${Math.max(c.runes, list.length)} / ${total}`); stR.fill.style.transform = `scaleX(${Math.max(c.runes, list.length) / total || 0})`
-      setText(stB.n, `${c.beacons} / ${c.beaconsTotal}`); stB.fill.style.transform = `scaleX(${c.beacons / c.beaconsTotal || 0})`
-      setText(stS.querySelector('.js-n'), (game.saga.best || 0).toLocaleString())
-      // keep the back button item (last) out of the stones list
-      journal.items.length = 0
-      journal.focus = -1
-      grid.textContent = ''
-      for (let i = 0; i < total; i++) {
-        const r = list[i]
-        const st = h('div', 'stone' + (r ? ' got' : ''))
-        st.append(h('span', 'st-rune', r ? FUTHARK[i % FUTHARK.length] : 'ᛜ'), h('span', 'st-no', String(i + 1).padStart(2, '0')))
-        grid.append(st)
-        addItem(journal, st, { activate: () => showStone(i, list), scroll: false })
-      }
-      addItem(journal, bk, { activate: () => goBack() })
-      showStone(Math.min(sel, Math.max(0, total - 1)), list)
-      if (ui.menuActive) setFocus(journal, Math.min(sel, total - 1), true)
-    }
-  }
-
   // ------------------------------------------------------------------ controls
   const controls = makeScreen('controls')
   {
     const pn = panel('wide')
-    pn.append(head('CONTROLS', 'the tether, the storm and the dive'))
+    pn.append(head('CONTROLS', 'the run, the glide and the tether'))
     const t = h('div', 'ctl-table')
     const hd = h('div', 'ctl-row ctl-head')
     hd.append(h('span', '', ''), h('span', '', 'KEYBOARD AND MOUSE'), h('span', '', 'GAMEPAD'))
@@ -468,7 +369,7 @@ export function createMenus(ui) {
       t.append(r)
     }
     pn.append(t)
-    const tip = h('div', 'ctl-tip', 'Hold swing, let go near the bottom of the arc for a perfect release. Keep the storm full by skimming surfaces, diving and swinging well.')
+    const tip = h('div', 'ctl-tip', 'Glide where you look. Streaks of rising air lift a glider: ride them up. Hold swing and let go near the bottom of the arc for a perfect release. Come down too fast and Thor tumbles.')
     pn.append(tip)
     const foot = h('div', 'p-foot')
     const bk = h('button', 'btn small', 'Back')
@@ -486,7 +387,7 @@ export function createMenus(ui) {
     pn.append(head('CREDITS', 'Thor: Skies of Asgard'))
     const body = h('div', 'credits-body')
     const lines = [
-      ['Built with', 'three.js, three-mesh-bvh, postprocessing and Vite'],
+      ['Built with', 'three.js, Rapier, three-mesh-bvh, postprocessing, N8AO and Vite'],
       ['Movement', 'Inspired by the open-source swing city (MIT)'],
       ['Type', 'Cinzel, Alegreya Sans and Noto Sans Runic (SIL Open Font License)'],
       ['Myth', 'Drawn from the Poetic and Prose Eddas, public domain, retold in original verse and design'],
@@ -562,8 +463,7 @@ export function createMenus(ui) {
     ui.click()
     if (ui.state.sub) { ui.state.sub = null; return }
     if (s.back) s.back()
-    else if (name === 'map') ui.state.mapOpen = false
-    else if (name === 'settings' || name === 'journal') A().resume()
+    else if (name === 'settings') A().resume()
   }
   ui.goBack = goBack
 
@@ -576,19 +476,14 @@ export function createMenus(ui) {
     }
     ui.navMode = 'key'
     const n = s.items.length
-    if (dx && s.cols > 1) {
-      const i = s.focus + dx
-      if (i >= 0 && i < n) setFocus(s, i)
-    } else if (dx) {
+    if (dx) {
       const it = s.items[s.focus]
       if (it && it.adjust) { it.adjust(dx); ui.hover() }
     }
     if (dy) {
-      const stepN = s.cols > 1 && s.focus < s.stones ? s.cols : 1
       let i = s.focus
       for (let k = 0; k < n; k++) {
-        i = (i + dy * stepN + n * 4) % n
-        if (s.cols > 1 && dy > 0 && s.focus < s.stones && i >= s.stones) i = s.items.length - 1
+        i = (i + dy + n * 4) % n
         if (s.items[i].enabled !== false) break
       }
       setFocus(s, i)
@@ -625,7 +520,6 @@ export function createMenus(ui) {
           if (s.sync) s.sync()
           const first = name === 'title' ? -1 : s.items.findIndex((i) => i.enabled !== false)
           setFocus(s, first, true)
-          if (name === 'journal') setFocus(s, 0, true)
           nav.hold = true
           if (ui.device === 'kbm') ui.navMode = name === 'title' ? 'mouse' : 'key'
         }

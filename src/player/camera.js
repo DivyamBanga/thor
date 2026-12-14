@@ -35,14 +35,12 @@ export function createRig(camera, collision, post) {
     tip: 0,
     drop: 0,
     time: 0,
-    aim: { origin: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) },
   }
 
   events.on('shake', ({ amount = 0.3 } = {}) => { rig.trauma = Math.min(1, rig.trauma + amount) })
   events.on('attach', ({ speed = 0 } = {}) => { rig.grab = Math.max(rig.grab, smoothstep(12, 44, speed)) })
   events.on('land', ({ speed = 0 } = {}) => { rig.shock = Math.min(0.22, speed * 0.006) })
-  events.on('slam', ({ power = 0.5 } = {}) => { rig.shock = 0.3 + 0.2 * power })
-  events.on('zip', () => { rig.grab = Math.max(rig.grab, 1) })
+  events.on('crash', ({ speed = 0 } = {}) => { rig.shock = Math.min(0.4, 0.18 + speed * 0.004) })
   events.on('release', () => { rig.sinceRelease = 0 })
 
   rig.applyLook = (look, steering) => {
@@ -87,9 +85,14 @@ export function createRig(camera, collision, post) {
     const sagT = mode === 'swing' ? smoothstep(22, 50, speed) * (1 - smoothstep(0.3, 0.72, Math.abs(v.y) / Math.max(1, speed))) : 0
     rig.sag = approach(rig.sag, sagT, sagT > rig.sag ? 6.6 : 3.1, dt)
 
-    // ---- auto-yaw: follow the travel direction when coasting hands-free (not in powered flight,
+    // ---- gliding: the view is the glider's nose. A/D turn it like a bank (the look sets the course)
+    if (mode === 'glide' && player.move.x !== 0) {
+      rig.yaw = wrap(rig.yaw - player.move.x * 1.5 * dt)
+      rig.yawRest = Math.min(rig.yawRest, 0.2)
+    }
+    // ---- auto-yaw: follow the travel direction when coasting hands-free (not while gliding,
     // where the look direction IS the steering)
-    if (aerial && mode !== 'fly' && mode !== 'glide' && !steering) {
+    if (aerial && mode !== 'glide' && !steering) {
       const flat = player.flatSpeed
       const guide = smoothstep(0.56, 1.45, rig.yawRest) * smoothstep(5, 15, flat)
       if (guide > 0) {
@@ -98,7 +101,7 @@ export function createRig(camera, collision, post) {
       }
     }
     // auto-pitch for gamepad/touch players (mouse players own their pitch)
-    if (aerial && !rig.locked && mode !== 'fly' && mode !== 'glide') {
+    if (aerial && !rig.locked && mode !== 'glide') {
       const drop = clamp(-v.y / 29, -0.78, 1)
       const angle = -(0.18 + 0.3 * drop) + 0.12
       const k = smoothstep(0.36, 1.18, rig.pitchRest) * rig.flight
@@ -112,7 +115,7 @@ export function createRig(camera, collision, post) {
     player.lookPitch = rig.pitch
 
     // eye-only tip: look a little down the plunge
-    const tipT = -0.22 * rig.plunge * (mode === 'dive' ? 1 : 0.5)
+    const tipT = -0.11 * rig.plunge
     rig.tip = approach(rig.tip, tipT, 4, dt)
 
     // ---- pivot (head height, lowered in flight), lightly smoothed
@@ -188,15 +191,11 @@ export function createRig(camera, collision, post) {
     camera.quaternion.setFromEuler(_euler)
     camera.updateMatrixWorld()
 
-    // aim ray for lightning (from the eye through the screen centre)
-    rig.aim.origin.copy(camera.position)
-    camera.getWorldDirection(rig.aim.dir)
-
     // ---- speed post effects
     if (post) {
       const m = rig.reduceMotion ? 0 : 1
       // keep the centre readable: streaks live at the edges and never smear the whole frame
-      post.speed.get('uSpeed').value = clamp(rig.rush * 0.55 + (player.boosting ? 0.1 : 0) + rig.plunge * 0.15, 0, 0.7) * m
+      post.speed.get('uSpeed').value = clamp(rig.rush * 0.55 + rig.plunge * 0.15, 0, 0.7) * m
       post.speed.get('uCA').value = (0.0006 + 0.0028 * rig.rush + 0.0015 * rig.grab) * m * smoothstep(15, 50, speed)
     }
   }

@@ -1,6 +1,6 @@
-// Shared game/meta state. Objectives write trial/collect/saga/markers; the UI reads everything.
+// Shared game/meta state. Objectives write trial/collect/markers; the UI reads everything.
 export const game = {
-  screen: 'boot', // 'boot' | 'title' | 'play' | 'pause' | 'results' | 'journal' | 'settings' | 'map'
+  screen: 'boot', // 'boot' | 'title' | 'play' | 'pause' | 'results' | 'settings'
   time: 0, // seconds since play began
   timeOfDay: 'dusk', // 'dusk' | 'night' | 'dawn'
   hudVisible: true,
@@ -10,15 +10,12 @@ export const game = {
   trials: [], // [{ id, name, desc, best, medal, unlocked }]
 
   // collectibles
-  collect: { apples: 0, applesTotal: 30, runes: 0, runesTotal: 12, beacons: 0, beaconsTotal: 9 },
+  collect: { apples: 0, applesTotal: 30 },
 
-  // saga: style score from chained moves
-  saga: { score: 0, combo: 0, multiplier: 1, chain: 0, last: '', best: 0 },
-
-  // markers for the compass / map: [{ id, type, x, y, z, label, active }]
+  // HUD markers (the next trial ring): [{ id, type, x, y, z, label, active }]
   markers: [],
 
-  // current objective line for the HUD
+  // current objective line for the HUD (only during a trial)
   objective: null, // { text, x, y, z }
 
   // player settings (persisted by the game glue). UI edits them through actions.setSetting.

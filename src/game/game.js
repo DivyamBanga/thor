@@ -1,11 +1,13 @@
-// Game glue: owns the loop, screens and actions; wires physics, camera, Thor, FX, audio,
-// objectives and UI together. Modules built by other systems are loaded defensively so a
+// Game glue: owns the loop, screens and actions; wires Rapier, physics, winds, camera, Thor, FX,
+// audio, objectives and UI together. Modules built by other systems are loaded defensively so a
 // missing or failing one never takes the whole game down.
 import * as THREE from 'three'
 import { player } from '../player/state.js'
 import { api } from '../player/api.js'
 import { createPhysics } from '../player/physics.js'
 import { createRig } from '../player/camera.js'
+import { createRapier } from '../physics/rapier.js'
+import { createWinds } from './winds.js'
 import { game } from './state.js'
 import { events } from '../core/events.js'
 import { store } from '../core/storage.js'
@@ -14,7 +16,7 @@ import { START, VIEWS } from '../world/layout.js'
 import { smoothstep } from '../core/math.js'
 
 const STEP = 1 / 60
-const GAMEPLAY = ['jump', 'swing', 'zip', 'bolt', 'dive', 'boost', 'reset']
+const GAMEPLAY = ['jump', 'swing', 'reset']
 const optional = import.meta.glob(['../player/thor.js', '../fx/fx.js', '../audio/audio.js', '../ui/ui.js', './objectives.js'])
 
 async function load(path, name, ...args) {
@@ -53,7 +55,9 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   const rig = createRig(camera, ctx.collision, post)
   rig.fovMul = S.fov
   rig.reduceMotion = S.reduceMotion
-  const physics = createPhysics({ collision: ctx.collision, anchors: ctx.anchors, input, getAim: () => rig.aim })
+  const rapier = await createRapier(ctx.collision)
+  const winds = createWinds(ctx)
+  const physics = createPhysics({ collision: ctx.collision, anchors: ctx.anchors, input, rapier, getWind: winds.windAt })
   api.teleport(new THREE.Vector3(START.x, START.y, START.z), START.yaw)
   rig.yaw = START.yaw
   rig.pitch = START.pitch // over the prow's tip, down onto the city
@@ -109,10 +113,6 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     rig.snap()
   }
   A.respawn = () => { physics.respawn(); A.resume() } // physics emits 'respawn', which aims and snaps the camera
-  let mapFrom = 'play'
-  A.openMap = () => { if (game.screen === 'play' || game.screen === 'pause') { mapFrom = game.screen; setScreen('map'); input.exitLock() } }
-  // closing goes back where the map was opened from (pause menu or straight to flying)
-  A.closeMap = () => { if (game.screen !== 'map') return; if (mapFrom === 'pause') setScreen('pause'); else A.resume() }
   A.setTime = (name) => setTime(name)
   A.setSetting = (key, value) => {
     S[key] = value
@@ -182,18 +182,12 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     // global toggles
     if (input.take('mute')) { if (audio) safe(audio, 'setMuted')(!audio.muted); events.emit('toast', { title: audio && audio.muted ? 'Sound off' : 'Sound on', kind: 'info' }) }
     if (input.take('hud')) game.hudVisible = !game.hudVisible
-    if (input.take('time')) {
-      const order = ['dusk', 'night', 'dawn']
-      setTime(order[(order.indexOf(game.timeOfDay) + 1) % order.length])
-    }
     if (input.take('pause')) {
       const sub = ui && ui.state.sub
       if (game.screen === 'play') A.pause()
-      else if (game.screen === 'map') A.closeMap()
       else if (game.screen === 'results' || sub) ui.goBack() // Esc steps back one level; only the top-level pause menu resumes
       else if (game.screen === 'pause') A.resume()
     }
-    if (input.take('map')) { if (game.screen === 'map') A.closeMap(); else A.openMap() }
 
     // a finished trial hands over to a real results screen: sim frozen, pointer released
     const tr = game.trial
@@ -202,7 +196,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       if (resultsT > 1.5) { resultsT = 0; setScreen('results'); player.frozen = true; input.exitLock() }
     } else resultsT = 0
 
-    const playing = game.screen === 'play' // the map, menus and title pause the simulation
+    const playing = game.screen === 'play' // menus and the title pause the simulation
     if (playing) {
       const look = input.consumeLook(dt)
       rig.locked = input.locked
@@ -244,7 +238,6 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       camera.updateMatrixWorld()
     }
 
-    // uStormPower is written by thor.js (smoothed)
     U.uTime.value = time
 
     safe(thor, 'update')(dt, time, camera)
@@ -253,15 +246,10 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     safe(ui, 'update')(dt, time)
     for (const fn of ctx.updates) fn(dt, time, camera)
 
-    // grade: drain colour when the storm is empty, electric edge when boosting / full
     const G = post.grade
-    const low = player.stormLocked ? 1 : smoothstep(18, 0, player.storm) * 0.6
-    G.get('uDesat').value += (low - G.get('uDesat').value) * (1 - Math.exp(-4 * dt))
-    const edge = player.boosting ? 0.55 : player.storm >= player.stormMax - 0.5 && playing ? 0.12 : 0
-    G.get('uStormEdge').value += (edge - G.get('uStormEdge').value) * (1 - Math.exp(-5 * dt))
     fade += (fadeTarget - fade) * (1 - Math.exp(-3.5 * dt))
     G.get('uFade').value = fade
-    // screen-space pop for bolts and slams; fx owns U.uFlash (world light), the grade gets half of it
+    // screen-space pop for crashes; fx owns U.uFlash (world light), the grade gets half of it
     G.get('uFlash').value = S.reduceMotion ? 0 : U.uFlash.value * 0.5
 
     // shadows follow Thor (or the camera on the title screen)
@@ -276,7 +264,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
 
   return {
     start() { requestAnimationFrame((t) => { last = t; frame(t) }) },
-    physics, rig, thor, fx, audio, objectives, ui,
+    physics, rapier, winds, rig, thor, fx, audio, objectives, ui,
     player, state: game, events, api,
   }
 }

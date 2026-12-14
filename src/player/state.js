@@ -2,14 +2,14 @@
 // every fixed tick; the model, FX, audio, camera and UI only READ it.
 import * as THREE from 'three'
 
-export const MODES = ['ground', 'air', 'swing', 'fly', 'glide', 'dive', 'zip', 'slam', 'wall']
+export const MODES = ['ground', 'air', 'glide', 'swing', 'tumble']
 
 export const player = {
   // kinematics (metres, m/s). pos = point between the feet.
   pos: new THREE.Vector3(),
   prevPos: new THREE.Vector3(), // previous tick, for render interpolation
   renderPos: new THREE.Vector3(), // interpolated position for this rendered frame
-  vel: new THREE.Vector3(),
+  vel: new THREE.Vector3(), // velocity through the air (a glider also rides `wind`)
   speed: 0, // |vel|
   flatSpeed: 0, // horizontal speed
   facing: 0, // body yaw (radians, 0 = looking toward -z, positive = turn left / counter-clockwise from above)
@@ -31,35 +31,29 @@ export const player = {
   hand: 'R', // which hand holds the strap: 'L' | 'R' (alternates per swing)
   swingPhase: 0, // -1..1: where in the arc (-1 back, 0 bottom, 1 front)
   swingTime: 0,
-  release: { quality: 0, grade: '', time: -10 }, // last release: grade 'perfect'|'great'|'good'|'early'|'late'
+  release: { quality: 0, grade: '', time: -10 }, // last release: grade 'perfect'|'great'|'good'|'early'|'late'|'weak'
   casting: 0, // 0..1 while the hammer is in flight toward the anchor (cast animation)
   castTarget: new THREE.Vector3(),
 
-  // flight
-  flying: false,
-  boosting: false,
-  diving: false,
-  gliding: false, // storm empty: falling with a glide
-  flyBlend: 0, // 0..1 smoothed for animation
+  // glide
+  gliding: false,
+  glideBlend: 0, // 0..1 smoothed for animation
+  stall: 0, // 0..1 too slow to glide (the nose drops)
   bank: 0, // -1..1 roll for animation (turning)
-  zipTarget: null, // THREE.Vector3 during a hammer zip
+  wind: new THREE.Vector3(), // the air's own motion here (updrafts lift a glider)
 
-  // storm meter (resource for flight and lightning)
-  storm: 100,
-  stormMax: 100,
-  stormLocked: false, // emptied: flight unavailable until it recovers to 15%
-  flow: 0, // 0..1 momentum/flow (rises with clean releases, decays on the ground)
+  // crash tumble
+  tumbleSpin: 0, // radians rolled since the crash
+  tumbleAxis: new THREE.Vector3(1, 0, 0), // horizontal axis the body rolls about
 
   // misc
-  slamCharge: 0, // 0..1 while diving toward the ground
-  hammerOut: false, // hammer is away from the hand (thrown/hooked/zip)
+  hammerOut: false, // hammer is away from the hand (thrown/hooked)
   hammerPos: new THREE.Vector3(), // world position of the hammer head when away
   airTime: 0,
   landImpact: 0, // 0..1 set on landing, decays (for squash/shake)
   checkpoint: new THREE.Vector3(),
-  warps: 0, // bumped by every teleport, so views snap instead of tweening across the jump
-  frozen: false, // true during title / cutscenes
-  preview: null, // THREE.Vector3: the anchor a swing would hook right now (UI shows a marker), or null
-  boltTarget: null, // THREE.Vector3: where a lightning bolt would strike right now, or null
   checkpointYaw: 0,
+  warps: 0, // bumped by every teleport, so views snap instead of tweening across the jump
+  frozen: false, // true during title / countdowns
+  preview: null, // THREE.Vector3: the anchor a swing would hook right now (the HUD shows a marker), or null
 }

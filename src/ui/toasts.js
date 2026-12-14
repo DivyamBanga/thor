@@ -1,8 +1,8 @@
-// Toasts: slide-in notices for 'toast', 'apple', 'rune', 'beacon' and 'trialFinish' events.
+// Toasts: slide-in notices for 'toast', 'apple' and 'trialFinish' events.
 import { events } from '../core/events.js'
 import { h, fmtTime, addCorners } from './util.js'
 
-const ICON = { apple: 'ᚠ', rune: 'ᚱ', beacon: 'ᚲ', trial: 'ᛏ', info: 'ᛁ', good: 'ᛟ', warn: 'ᚦ' }
+const ICON = { apple: 'ᚠ', trial: 'ᛏ', info: 'ᛁ', good: 'ᛟ', warn: 'ᚦ' }
 
 export function createToasts(ui) {
   const box = h('div', 'toasts')
@@ -37,8 +37,6 @@ export function createToasts(ui) {
 
   events.on('toast', (e) => { if (e) push(e.kind || 'info', e.title, e.text) })
   events.on('apple', (e) => { if (e) push('apple', e.title || 'Golden Apple of Iðunn', `${e.count} of ${e.total} gathered`) })
-  events.on('rune', (e) => { if (e) push('rune', e.title || 'Runestone found', e.verse || `${e.count} of ${e.total} read`, e.verse ? 9000 : 4600) })
-  events.on('beacon', (e) => { if (e) push('beacon', e.title || 'Beacon lit', `${e.count} of ${e.total} aflame`) })
   events.on('trialFinish', (e) => {
     if (!e) return
     const med = e.medal ? e.medal[0].toUpperCase() + e.medal.slice(1) + ' medal' : 'Finished'

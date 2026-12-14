@@ -167,11 +167,11 @@ async function main() {
     camera.quaternion.setFromEuler(new THREE.Euler(debug.pitch, debug.yaw, 0, 'YXZ'))
     camera.getWorldDirection(fwd)
     right.crossVectors(fwd, camera.up).normalize()
-    const sp = debug.speed * (input.down('boost') ? 6 : 1)
+    const sp = debug.speed * (input.keysDown.has('ShiftLeft') ? 6 : 1)
     camera.position.addScaledVector(fwd, input.move.y * sp * dt)
     camera.position.addScaledVector(right, input.move.x * sp * dt)
     if (input.down('jump')) camera.position.y += sp * dt
-    if (input.down('dive')) camera.position.y -= sp * dt
+    if (input.keysDown.has('KeyC')) camera.position.y -= sp * dt
   }
 
   // ---- loop ----

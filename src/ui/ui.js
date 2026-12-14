@@ -1,12 +1,11 @@
-// THOR UI: title, HUD, menus, map, toasts and touch controls. Mounted inside #ui.
+// THOR UI: title, HUD, menus, toasts and touch controls. Mounted inside #ui.
 //   const ui = createUI({ input, ctx, camera, renderer, R }); ui.update(dt, time) every rendered frame.
 import './ui.css'
 import { events } from '../core/events.js'
 import { game } from '../game/state.js'
-import { h, knotUrl, glyphs } from './util.js'
+import { h, knotUrl } from './util.js'
 import { createHud } from './hud.js'
 import { createMenus } from './menus.js'
-import { createMap } from './map.js'
 import { createToasts } from './toasts.js'
 import { createTouch } from './touch.js'
 
@@ -21,7 +20,7 @@ export function createUI({ input, ctx, camera, renderer, R }) {
     device: input.device,
     onDevice: [],
     S: {},
-    state: { sub: null, mapOpen: false },
+    state: { sub: null },
     navMode: 'mouse',
     menuActive: false,
     current: null,
@@ -40,10 +39,6 @@ export function createUI({ input, ctx, camera, renderer, R }) {
   root.append(screensEl)
   ui.screensEl = screensEl
   const menus = createMenus(ui)
-  const map = createMap(ui)
-  const closeMap = () => { ui.state.mapOpen = false; if (game.screen === 'map') game.actions.closeMap() }
-  ui.S.map = { name: 'map', el: map.el, items: [{ el: map.zoomBtn, activate: map.toggleZoom }, { el: map.closeBtn, activate: closeMap }], focus: -1, cols: 1, hints: [], back: closeMap }
-  map.closeBtn.addEventListener('click', () => { ui.click(); closeMap() })
   const toasts = createToasts(ui)
   const touch = createTouch(ui)
 
@@ -56,28 +51,19 @@ export function createUI({ input, ctx, camera, renderer, R }) {
     root.classList.toggle('is-touch', d === 'touch')
     root.dataset.device = d
     menus.syncHints()
-    map.setDevice(d, glyphs)
     for (const f of ui.onDevice) f(d)
   }
   events.on('device', setDevice)
   setDevice(input.device)
 
-  // ---- map toggle (Tab). The glue may also switch game.screen to 'map'; both stay consistent.
-  events.on('input', (name) => {
-    if (name !== 'map') return
-    if (ui.state.mapOpen) ui.state.mapOpen = false
-    else if (game.screen === 'play') ui.state.mapOpen = true
-  })
-
   // ---- resolve which screen to show
   let lastGameScreen = ''
   function target(time) {
     const s = game.screen
-    if (s !== lastGameScreen) { if (lastGameScreen) ui.state.sub = null; lastGameScreen = s; if (s !== 'play') ui.state.mapOpen = false }
+    if (s !== lastGameScreen) { if (lastGameScreen) ui.state.sub = null; lastGameScreen = s }
     if (s === 'boot') return null
     if (s === 'title' || s === 'pause') return ui.state.sub || s
-    if (s === 'map' || s === 'journal' || s === 'settings' || s === 'results') return s
-    if (ui.state.mapOpen) return 'map'
+    if (s === 'settings' || s === 'results') return s
     return null
   }
 
@@ -96,10 +82,9 @@ export function createUI({ input, ctx, camera, renderer, R }) {
       if (shown !== lastShown) { lastShown = shown; events.emit('screen', { screen: shown }) }
 
       menus.update(dt, time, name)
-      map.update(time, name === 'map')
 
       const play = game.screen === 'play'
-      const hudOn = play && game.hudVisible && name !== 'map' && name !== 'results'
+      const hudOn = play && game.hudVisible && name !== 'results'
       hud.update(dt, time, hudOn)
       toasts.update(play || name === 'results')
       touch.update(ui.device === 'touch' && hudOn)
