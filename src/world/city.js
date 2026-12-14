@@ -1095,6 +1095,7 @@ export async function build(ctx) {
   ctx.addBuilder(KB, { material: 'foliage', chunk: 260, castShadow: false })
 
   ctx.info.cityItems = items.length
+  ctx.info.citySquares = squares.map((q) => ({ x: q.x, z: q.z, r: q.r })) // paved plazas (grass keeps off them)
   ctx.info.cityTowers = towers.map((t) => ({ x: t.x, z: t.z, base: t.base, H: t.H, R: t.R }))
   const tris = B.triangleCount + F.triangleCount + KB.triangleCount
   console.info(`[city] buildings ${items.length} (towers ${towers.length}) skyways ${skyN} lamps ${lamps} squares ${squares.length} tris ${tris}`)

@@ -87,102 +87,144 @@ vec3 atmosphere(vec3 col, vec3 wp, vec3 cam) {
 }
 `
 
-// Procedural surfaces. kind ids match KIND in materials.js.
-// Writes albedo multipliers, a bump height and roughness/metal tweaks, fading detail with screen size.
+// Surface detail. kind ids match KIND in materials.js. Baked texture arrays (textures.js) carry the micro
+// detail of the stone/wood/rock/... families; procedural noise keeps the macro variation (weathering,
+// lichen, dry turf) and the pure-procedural kinds (runes, snow, shields, leaves).
 export const SURFACE_GLSL = /* glsl */ `
-struct SurfaceOut { vec3 color; float height; float rough; float metal; float glow; };
+struct SurfaceOut { vec3 color; float height; float rough; float metal; float glow; float tao; vec3 dn; };
 
-vec2 pagePlane(vec3 p, vec3 an) {
-  return (an.y > max(an.x, an.z)) ? p.xz : (an.z > an.x ? p.xy : p.zy);
+uniform sampler2DArray uTexA; // rgb = luminance, roughness, cavity AO; a = height
+uniform sampler2DArray uTexB; // rg = tangent normal slopes
+
+// texture layer per kind (-1: procedural only) and the world size in metres one tile covers
+float texLayer(int kind) {
+  if (kind == 1) return 0.0;
+  if (kind == 7) return 1.0;
+  if (kind == 2 || kind == 14) return 2.0;
+  if (kind == 5) return 3.0;
+  if (kind == 13) return 4.0;
+  if (kind == 6) return 5.0;
+  if (kind == 15) return 6.0;
+  if (kind == 3 || kind == 4) return 7.0;
+  if (kind == 8) return 8.0;
+  return -1.0;
+}
+float texTile(float l) {
+  return l < 0.5 ? 4.8 : l < 1.5 ? 7.0 : l < 2.5 ? 2.0 : l < 3.5 ? 2.4 : l < 4.5 ? 2.0 : l < 5.5 ? 4.0 : l < 6.5 ? 4.8 : l < 7.5 ? 1.5 : 0.8;
 }
 
-SurfaceOut surfaceDetail(int kind, vec3 wp, vec3 wn, vec3 base, float rough, float lod) {
-  SurfaceOut o; o.color = base; o.height = 0.0; o.rough = rough; o.metal = 0.0; o.glow = 0.0;
+// Samples one projection. uv in tiles, d1/d2 its screen derivatives.
+void texProj(vec2 uv, vec2 d1, vec2 d2, float layer, out vec4 a, out vec2 t) {
+  vec3 c = vec3(uv, layer);
+  a = textureGrad(uTexA, c, d1, d2);
+  t = (textureGrad(uTexB, c, d1, d2).rg - 0.5) * 4.0;
+}
+
+// Local-frame triplanar (or slope-unfolded) lookup. yawq = frame yaw in quarter turns.
+// Returns a = (lum, rough, ao, height) and dn = world-space normal perturbation.
+void sampleSurface(float layer, vec3 wp, vec3 dpx, vec3 dpy, vec3 wn, float yawq, bool slope, out vec4 a, out vec3 dn) {
+  float tile = texTile(layer);
+  float it = 1.0 / tile;
+  float ang = yawq * 1.5707963;
+  float cy = cos(ang), sy = sin(ang);
+  mat2 R = mat2(cy, sy, -sy, cy); // local = R * world.xz  (lx = x cy - z sy, lz = x sy + z cy)
+  vec2 pxz = R * wp.xz; vec2 dxz1 = R * dpx.xz; vec2 dxz2 = R * dpy.xz;
+  vec2 nxz = R * wn.xz;
+  vec3 ln = vec3(nxz.x, wn.y, nxz.y);
+  float s = length(wn.xz);
+  a = vec4(0.5, 0.8, 1.0, 0.5); dn = vec3(0.0);
+  if (slope && s > 0.25) {
+    // unfold a roof pitch: u along the eave, v up the slope (metres along the surface)
+    vec2 hd = vec2(-wn.z, wn.x) / s;
+    vec2 uv = vec2(dot(wp.xz, hd), wp.y / s) * it;
+    vec2 g1 = vec2(dot(dpx.xz, hd), dpx.y / s) * it;
+    vec2 g2 = vec2(dot(dpy.xz, hd), dpy.y / s) * it;
+    vec2 t;
+    texProj(uv, g1, g2, layer, a, t);
+    vec3 up = normalize(vec3(0.0, 1.0, 0.0) - wn * wn.y);
+    dn = t.x * vec3(hd.x, 0.0, hd.y) + t.y * up;
+    return;
+  }
+  vec3 w = abs(ln);
+  w = pow(w / max(w.x, max(w.y, w.z)), vec3(10.0));
+  w /= (w.x + w.y + w.z);
+  vec4 acc = vec4(0.0); vec3 dnl = vec3(0.0); vec2 t; vec4 ta;
+  // projections: X face -> (z, y); Y face -> (x, z); Z face -> (x, y)   [local axes]
+  if (w.x > 0.02) {
+    texProj(vec2(pxz.y, wp.y) * it, vec2(dxz1.y, dpx.y) * it, vec2(dxz2.y, dpy.y) * it, layer, ta, t);
+    acc += ta * w.x; dnl += w.x * vec3(0.0, t.y, t.x);
+  }
+  if (w.y > 0.02) {
+    texProj(vec2(pxz.x, pxz.y) * it, vec2(dxz1.x, dxz1.y) * it, vec2(dxz2.x, dxz2.y) * it, layer, ta, t);
+    acc += ta * w.y; dnl += w.y * vec3(t.x, 0.0, t.y);
+  }
+  if (w.z > 0.02) {
+    texProj(vec2(pxz.x, wp.y) * it, vec2(dxz1.x, dpx.y) * it, vec2(dxz2.x, dpy.y) * it, layer, ta, t);
+    acc += ta * w.z; dnl += w.z * vec3(t.x, t.y, 0.0);
+  }
+  a = acc / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-3);
+  dnl /= max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-3);
+  // local (x, y, z) -> world: x' = lx cy + lz sy ; z' = -lx sy + lz cy
+  dn = vec3(dnl.x * cy + dnl.z * sy, dnl.y, -dnl.x * sy + dnl.z * cy);
+}
+
+SurfaceOut surfaceDetail(int kind, vec3 wp, vec3 wn, vec3 base, float rough, float lod, float yawq) {
+  SurfaceOut o; o.color = base; o.height = 0.0; o.rough = rough; o.metal = 0.0; o.glow = 0.0; o.tao = 1.0; o.dn = vec3(0.0);
   vec3 an = abs(wn);
-  vec2 page = pagePlane(wp, an);
   float detail = (1.0 - lod) * uDetail;
   float n1 = vnoise3(wp * 0.35);
   float n2 = vnoise3(wp * 2.1 + 7.0);
   // broad colour variation everywhere (cheap, never aliases)
   o.color *= 0.9 + 0.2 * n1;
 
-  // One extra value-noise sample (nv) and one fbm (nf) per pixel, with per-kind coordinates chosen
-  // first. Inlining a separate noise in every branch made this shader ~3x larger: slow to compile
-  // (seconds on D3D) and, when the compiler flattens branches, slow to run.
-  float wu = (an.y > 0.6) ? wp.x : page.x;
-  float bid = floor(wu / 0.46);
-  vec3 qv = wp * 5.0; // GOLD hammering
-  vec3 qf = wp * 0.12;
-  if (kind == 2) qv = vec3(wu * 9.0, wp.y * 0.6, wp.z * 9.0 + bid * 3.1);
-  else if (kind == 7) { qv = wp * vec3(0.5, 0.12, 0.5); qf = wp * 0.03; }
-  else if (kind == 13) qv = vec3(wp.x * 2.0, wp.y * 18.0, wp.z * 2.0);
-  else if (kind == 6) qf = wp * vec3(0.06, 0.2, 0.06);
-  else if (kind == 15) qf = wp * 0.25;
-  float nv = vnoise3(qv);
-  float nf = (kind == 6 || kind == 7 || kind == 15) ? fbm3(qf) : 0.5;
+  float layer = texLayer(kind);
+  vec4 T = vec4(0.5, 0.8, 1.0, 0.5);
+  vec3 dn = vec3(0.0);
+  vec3 dpx = dFdx(wp), dpy = dFdy(wp); // uniform control flow: taken for every pixel, textured or not
+  if (layer > -0.5) sampleSurface(layer, wp, dpx, dpy, wn, yawq, kind == 5 || kind == 13, T, dn);
+  float lum = mix(1.0, T.r * 2.3, 0.92);
+  float tex = (layer > -0.5) ? 1.0 : 0.0;
+  o.tao = mix(1.0, min(T.b * 1.12, 1.0), tex * 0.9);
+  o.dn = dn * (1.0 - lod) * uDetail;
+
+  // one extra fbm for the broad-patch kinds
+  float nf = (kind == 6 || kind == 7 || kind == 15) ? fbm3((kind == 6) ? wp * vec3(0.06, 0.2, 0.06) : (kind == 7) ? wp * 0.03 : wp * 0.25) : 0.5;
 
   if (kind == 1) { // STONE ashlar / flagstones
-    vec2 b = page / vec2(2.6, 1.15);
-    float row = floor(b.y);
-    b.x += fract(row * 0.618) ;
-    vec2 id = floor(b); vec2 f = fract(b);
-    float e = min(min(f.x, 1.0 - f.x) * 2.6, min(f.y, 1.0 - f.y) * 1.15);
-    float mortar = 1.0 - smoothstep(0.025, 0.075, e);
-    float tone = hash12(id);
-    vec3 c = o.color * mix(0.78, 1.14, tone) * mix(1.0, 0.6, mortar * detail);
-    c *= 0.92 + 0.16 * n2;
-    o.color = mix(o.color, c, max(detail, 0.35));
-    o.height = (1.0 - mortar) * 0.6 + n2 * 0.25;
-    o.rough = clamp(rough + 0.1 * mortar, 0.0, 1.0);
-  } else if (kind == 2) { // WOOD boards (vertical on walls, along x on floors)
-    float f = fract(wu / 0.46);
-    float seam = 1.0 - smoothstep(0.03, 0.09, min(f, 1.0 - f));
-    float grain = nv;
-    vec3 c = o.color * (0.78 + 0.38 * hash11(bid + 3.0)) * (0.85 + 0.3 * grain) * mix(1.0, 0.55, seam * detail);
-    o.color = mix(o.color, c, max(detail, 0.45));
-    o.height = (1.0 - seam) * 0.5 + grain * 0.2;
+    o.color *= lum * (0.92 + 0.16 * n2);
+    // moss and lichen settle in the recesses of weathered, sunless stone
+    float moss = smoothstep(0.45, 0.25, T.a) * smoothstep(0.55, 0.85, n1) * smoothstep(-0.2, 0.6, wn.y + 0.3);
+    o.color = mix(o.color, o.color * vec3(0.78, 1.02, 0.62), moss * 0.55);
+    o.rough = clamp(rough + (T.g - 0.8) * 0.6, 0.0, 1.0);
+  } else if (kind == 2) { // WOOD boards
+    o.color *= lum;
+    o.rough = clamp(rough + (T.g - 0.8) * 0.8, 0.1, 1.0);
   } else if (kind == 3) { // GOLD
-    float hammer = nv;
-    o.color *= 0.92 + 0.16 * hammer;
-    o.height = hammer * 0.35 * detail;
-    o.rough = clamp(rough - 0.06 + 0.18 * n2, 0.08, 0.7);
+    o.color *= lum * (0.94 + 0.12 * n2);
+    o.rough = clamp(rough * (0.5 + T.g), 0.08, 0.7);
     o.metal = 1.0;
   } else if (kind == 4) { // IRON
-    o.color *= 0.85 + 0.25 * n2;
-    o.height = n2 * 0.3 * detail;
+    o.color *= lum * (0.85 + 0.25 * n2);
+    o.rough = clamp(rough * (0.6 + T.g * 0.8), 0.1, 0.95);
     o.metal = 0.85;
-  } else if (kind == 5) { // SHINGLES (scalloped wooden roof tiles)
-    vec2 hd = normalize(vec2(-wn.z, wn.x) + 1e-5);
-    float h = dot(wp.xz, hd);
-    float rowH = 0.42;
-    float row = floor(wp.y / rowH);
-    vec2 f = vec2(fract(h / 0.62 + 0.5 * mod(row, 2.0)), fract(wp.y / rowH));
-    float scal = length((f - vec2(0.5, 0.0)) * vec2(1.0, 0.72));
-    float edge = smoothstep(0.42, 0.5, scal);
-    float id = hash12(vec2(floor(h / 0.62 + 0.5 * mod(row, 2.0)), row));
-    vec3 c = o.color * (0.75 + 0.45 * id) * mix(1.0, 0.45, edge * detail) * (0.92 + 0.16 * f.y);
-    o.color = mix(o.color, c, max(detail, 0.4));
-    o.height = f.y * (1.0 - edge) * 0.8;
+  } else if (kind == 5) { // SHINGLES
+    o.color *= lum;
+    o.rough = clamp(rough + (T.g - 0.8) * 0.6, 0.2, 1.0);
   } else if (kind == 6) { // TURF / GRASS
-    float patchy = nf;
     vec3 dry = o.color * vec3(1.45, 1.2, 0.62);
-    o.color = mix(o.color, dry, smoothstep(0.42, 0.75, patchy));
-    o.color *= 0.85 + 0.3 * n2;
-    o.height = n2 * 0.3 * detail;
+    o.color = mix(o.color, dry, smoothstep(0.42, 0.75, nf));
+    o.color *= lum * (0.85 + 0.3 * n2);
+    o.rough = clamp(rough + (T.g - 0.86) * 0.5, 0.5, 1.0);
   } else if (kind == 7) { // ROCK cliffs with strata
     float warp = nf * 14.0;
     float strata = sin((wp.y + warp) * 0.55) * 0.5 + 0.5;
-    float crack = smoothstep(0.62, 0.9, nv);
     float lichen = smoothstep(0.6, 0.85, n1) * smoothstep(0.2, 0.8, wn.y + 0.4);
-    o.color *= mix(0.78, 1.12, strata) * (0.86 + 0.28 * n2);
+    o.color *= lum * mix(0.82, 1.1, strata) * (0.9 + 0.2 * n2);
     o.color = mix(o.color, o.color * vec3(0.95, 1.1, 0.7), lichen * 0.6);
-    o.color *= 1.0 - 0.45 * crack * detail;
-    o.height = (strata * 0.6 + n2 * 0.4 - crack) * mix(0.35, 1.0, detail);
+    o.rough = clamp(rough + (T.g - 0.88) * 0.5, 0.5, 1.0);
   } else if (kind == 8) { // CLOTH
-    vec2 w = page * 22.0;
-    float weave = (sin(w.x) * sin(w.y)) * 0.5 + 0.5;
-    o.color *= 0.9 + 0.12 * weave * detail;
-    o.height = weave * 0.15 * detail;
+    o.color *= lum;
+    o.rough = clamp(rough + (T.g - 0.85) * 0.5, 0.3, 1.0);
   } else if (kind == 9) { // RUNE glow (carved, pulsing light)
     float pulse = 0.75 + 0.25 * sin(uTime * 2.2 + dot(wp, vec3(0.13, 0.07, 0.11)));
     o.glow = pulse * (0.6 + 1.4 * uStormPower);
@@ -212,15 +254,14 @@ SurfaceOut surfaceDetail(int kind, vec3 wp, vec3 wn, vec3 base, float rough, flo
     o.color *= 0.8 + 0.4 * n2;
     o.height = n2 * 0.2;
   } else if (kind == 13) { // THATCH
-    float strand = nv;
-    o.color *= 0.8 + 0.35 * strand;
-    o.height = strand * 0.5 * detail;
+    o.color *= lum * (0.9 + 0.2 * n2);
+    o.rough = clamp(rough + (T.g - 0.92) * 0.5, 0.6, 1.0);
   } else if (kind == 14) { // PAINTED wood/stone (runestone paint, banners)
-    o.color *= 0.95 + 0.08 * n2;
+    o.color *= mix(1.0, lum, 0.55) * (0.95 + 0.08 * n2);
+    o.dn *= 0.5;
   } else if (kind == 15) { // MARBLE / pale stone
-    float vein = smoothstep(0.48, 0.5, abs(nf - 0.5) + 0.48);
-    o.color *= 0.95 + 0.06 * n2 - 0.12 * vein * detail;
-    o.rough = clamp(rough - 0.15, 0.1, 1.0);
+    o.color *= lum * (0.96 + 0.06 * n2);
+    o.rough = clamp(rough + (T.g - 0.4) * 0.6, 0.1, 1.0);
   }
   return o;
 }

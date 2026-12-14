@@ -96,6 +96,36 @@ aoLow, jitter }` (or just a colour):
 `geometry(bufferGeometry, style, matrix)`, `grid(nx, nz, fn(i, j) → {x, y, z, nx, ny, nz, r, g, b, kind, ao, glow, rough})`.
 `aoLow` (0–1) darkens the bottom of a primitive (contact shadow). `jitter` varies albedo per primitive.
 
+## Surface detail, AO, grass (render conventions added by the detail pass)
+- **Baked surface textures** (`public/assets/textures/<layer>_a.webp` + `_b.webp`, loaded by
+  `src/render/textures.js` into two `DataArrayTexture`s, `TEX.uTexA` / `TEX.uTexB`). Layers: stone, rock, wood,
+  shingle, thatch, turf, marble, metal, cloth. `A` = luminance modulation (mean 0.5), roughness, cavity AO, and
+  height in alpha; `B.rg` = tangent normal slopes. They are neutral: vertex colour supplies the tint, the texture
+  supplies relief and value variation. KIND to layer: STONE 0, ROCK 1, WOOD+PAINT 2, SHINGLE 3, THATCH 4, TURF 5,
+  MARBLE 6, GOLD+IRON 7, CLOTH 8 (see `texLayer`/`texTile` in `glsl.js`; metres per tile are in `texTile`).
+  Rebuild: `node tools/blender/textures/build.mjs [layer ...] [--size 1024] [--keep]` (needs Blender 5.x; set
+  `BLENDER=...` if it is not at the default path). `bake.py` bakes tileable 4D-torus noise/voronoi fields with
+  Cycles and composes the layer patterns in numpy. Total download ~1.8 MB. Low tier decodes them at 512.
+- **Local frames.** `GeoBuilder.push` records the yaw of the current transform; `_vert` packs it into
+  `surf.x = kind + 0.4 * yawQuarterTurns` (|offset| <= 0.2, so `int(x + 0.5)` still gives the kind and
+  `x - kind` the yaw). The shader does triplanar mapping in that frame (boxes, towers and halls keep their ashlar
+  courses aligned whatever their yaw); SHINGLE and THATCH are unfolded along the roof slope instead. Anything
+  that writes `surf` itself (instanced vegetation, `grid()`) just leaves the fraction at 0 (world-aligned).
+  If you read `surf.x` in a shader, use `int(x + 0.5)`.
+- **Leaves.** On the `foliage` material (`name: 'foliage'`) KIND.LEAF gets world-fixed leaf clusters, per-leaf
+  normals and ragged alpha dissolve toward the silhouette (a `discard`, so it is not free: keep canopies on that
+  material only).
+- **AO.** N8AO (`n8ao`, `N8AOPostPass`) sits between the scene render and the effect pass, reading the composer's
+  reversed-Z float depth (N8AO supports `DepthType.Reverse`). Tier settings live in `TIERS[*].ao`; `?ao=0` turns it
+  off, `?aodebug=1` shows the AO term alone. Radius 4 m, falloff 1.0 (no sky halos), half resolution on medium/low.
+  `package.json` needs `"n8ao": "^2.1.1"`.
+- **Grass.** `src/world/grass.js`: one InstancedMesh of tufts positioned in the vertex shader from
+  `gl_InstanceID` around the camera (jittered world cells, height and a turf mask from a baked 3 m texture,
+  shrink-and-thin with distance). Avoids roads, river banks, squares (`ctx.info.citySquares`), steep slopes
+  and the KEEP_CLEAR zones except Glasir and Iðavöllr. Far grass remains the static tufts of `nature.js`.
+- **Cliffs.** `terrain.js` adds render-only boulders and fluted ribs (`scatterChunks`, `collide: false`) over
+  the strata slabs; they use their own rng streams so the layout never shifts.
+
 ## Performance budget (target: 60 fps on an Intel Arc 140V iGPU at 2 MP)
 - Whole world: ≤ ~3.5 M triangles total, ≤ ~350 draw calls in a typical view.
 - Per module, guideline: terrain 350k, city 900k, valhalla 200k, landmarks 300k, bilskirnir 180k,

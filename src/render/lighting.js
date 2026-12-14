@@ -18,7 +18,7 @@ export function createLighting(scene, renderer, tier) {
   sun.castShadow = true
   sun.shadow.mapSize.set(tier.shadowSize, tier.shadowSize)
   sun.shadow.bias = -0.0004
-  sun.shadow.normalBias = 0.6
+  sun.shadow.normalBias = 0.3
   sun.shadow.radius = 3
   sun.shadow.blurSamples = 12
   const cam = sun.shadow.camera
@@ -77,6 +77,9 @@ export function createLighting(scene, renderer, tier) {
         cam.left = -state.extent; cam.right = state.extent
         cam.top = state.extent; cam.bottom = -state.extent
         cam.far = 1600 + state.extent * 2
+        // texels grow with the extent: a tight bias near the player keeps contact shadows attached
+        // (the old constant 0.6 m floated them off their casters), a wider one far out avoids acne
+        sun.shadow.normalBias = THREE.MathUtils.clamp(state.extent * 0.0026, 0.26, 1.2)
         cam.updateProjectionMatrix()
       }
       // low tiers re-render the shadow map every Nth frame (the shadow matrix stays consistent)

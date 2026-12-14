@@ -289,22 +289,25 @@ function makeGlasir(ctx, name, o) {
 // Ground cover geometry
 // ----------------------------------------------------------------------------------------------
 function makeGrass(ctx, name) {
+  // a soft tuft: nine curved, tapering blades of two segments each (the tip bends over under its own weight)
   const b = ctx.builder(name, { collide: false })
-  const lo = C('#566c2a'), hi = C('#c2bd5c')
+  const lo = C('#4a6224'), hi = C('#c2bd5c')
   const r = ctx.rng(name)
-  const blades = 6
+  const blades = 9
   for (let k = 0; k < blades; k++) {
-    const a = (k / blades) * TAU + r.range(0, 0.7)
-    const h = r.range(0.45, 0.85), lean = r.range(0.18, 0.42), bw = r.range(0.07, 0.11)
-    const c = Math.cos(a), s = Math.sin(a), rr = r.range(0.04, 0.3), ox = c * rr, oz = s * rr
-    b.grid(1, 1, (i, j) => {
+    const a = (k / blades) * TAU + r.range(0, 0.6)
+    const h = r.range(0.4, 0.95), lean = r.range(0.14, 0.4), bw = r.range(0.07, 0.12), tone = r.range(0.85, 1.12)
+    const c = Math.cos(a), s = Math.sin(a), rr = r.range(0.03, 0.26), ox = c * rr, oz = s * rr
+    b.grid(1, 2, (i, j) => {
       const side = i === 0 ? -1 : 1
-      const w = j === 0 ? bw : bw * 0.1
+      const t = j / 2
+      const w = bw * (j === 0 ? 1 : j === 1 ? 0.72 : 0.08)
+      const out = lean * t * t * 1.6 // curve outward as it rises
       return {
-        x: ox + c * lean * j - s * w * side, y: h * j, z: oz + s * lean * j + c * w * side,
-        nx: c * 0.4, ny: 0.88, nz: s * 0.4,
-        r: lerp(lo.r, hi.r, j), g: lerp(lo.g, hi.g, j), b: lerp(lo.b, hi.b, j),
-        kind: KIND.PLAIN, glow: 0, ao: j === 0 ? 0.38 : 1, rough: 0.9,
+        x: ox + c * out - s * w * side, y: h * (t - 0.12 * t * t * lean * 2), z: oz + s * out + c * w * side,
+        nx: c * (0.25 + 0.4 * t), ny: 0.9 - 0.3 * t, nz: s * (0.25 + 0.4 * t),
+        r: lerp(lo.r, hi.r, t) * tone, g: lerp(lo.g, hi.g, t) * tone, b: lerp(lo.b, hi.b, t) * tone,
+        kind: KIND.PLAIN, glow: 0, ao: j === 0 ? 0.38 : j === 1 ? 0.75 : 1, rough: 0.9,
       }
     })
   }
@@ -423,6 +426,25 @@ export async function build(ctx) {
       float g = sin(uTime * 1.7 + ph) * 0.65 + sin(uTime * 3.1 + ph * 1.9) * 0.35;
       wp.x += g * 0.17 * w * (0.6 + 0.5 * uWind.x);
       wp.z += cos(uTime * 1.3 + ph * 1.2) * 0.1 * w;
+    }`,
+  })
+  // grass: the plant sway plus a distance fade. Blades shrink to nothing with distance and a hash thins them
+  // out first, so the lawn dissolves into the turf texture instead of popping at the cull distance
+  const grassMat = worldMaterial({
+    name: 'grass',
+    side: THREE.DoubleSide,
+    bend: /* glsl */ `
+    {
+      vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      float dc = distance(root, cameraPosition);
+      float keep = step(hash12(root.xz * 7.13), 1.0 - 0.65 * smoothstep(18.0, 80.0, dc));
+      float fade = (1.0 - smoothstep(48.0, 82.0, dc)) * keep;
+      float w = clamp((vSurfIn.z - 0.35) * 1.55, 0.0, 1.0); w *= w;
+      float ph = dot(wpRest.xz, vec2(0.21, 0.17));
+      float g = sin(uTime * 1.7 + ph) * 0.65 + sin(uTime * 3.1 + ph * 1.9) * 0.35;
+      wp.x += g * 0.17 * w * (0.6 + 0.5 * uWind.x);
+      wp.z += cos(uTime * 1.3 + ph * 1.2) * 0.1 * w;
+      wp = mix(root, wp, fade);
     }`,
   })
   const foliage = ctx.materials.foliage
@@ -744,7 +766,7 @@ export async function build(ctx) {
   // Ground cover
   // ====================================================================================
   const gcr = ctx.rng('nature-ground')
-  const grassL = bucket(grassGeo, plantMat, false, 105)
+  const grassL = bucket(grassGeo, grassMat, false, 86)
   const flowerL = bucket(flowerGeo, plantMat, false, 90)
   const fernL = bucket(fernGeo, plantMat, false, 150)
   const bushL = bucket(bushGeo, plantMat, false, 200)
@@ -799,7 +821,7 @@ export async function build(ctx) {
         const sl = Math.abs(hAt(x + 3, z) - y) + Math.abs(hAt(x, z + 3) - y)
         if (sl > 2.6) continue
       }
-      let n = d * 4.2 * gcKeep
+      let n = d * 5.6 * gcKeep
       n = Math.floor(n) + (gcr.next() < n - Math.floor(n) ? 1 : 0)
       for (let k = 0; k < n; k++) {
         const px = x + gcr.range(-1.2, 1.2), pz = z + gcr.range(-1.2, 1.2)
