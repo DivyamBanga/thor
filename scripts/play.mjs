@@ -41,9 +41,9 @@ const sample = async (label) => {
   const s = await page.evaluate(() => {
     const p = window.__thor.game.player
     const ev = window.__events.splice(0)
-    return { mode: p.mode, spd: p.speed.toFixed(1), y: p.pos.y.toFixed(1), x: p.pos.x.toFixed(0), z: p.pos.z.toFixed(0), storm: p.storm.toFixed(0), flow: p.flow.toFixed(2), alt: isFinite(p.altitude) ? p.altitude.toFixed(0) : 'inf', ev: ev.join(' ') }
+    return { mode: p.mode, spd: p.speed.toFixed(1), y: p.pos.y.toFixed(1), x: p.pos.x.toFixed(0), z: p.pos.z.toFixed(0), stall: p.stall.toFixed(2), wind: p.wind.y.toFixed(1), alt: isFinite(p.altitude) ? p.altitude.toFixed(0) : 'inf', ev: ev.join(' ') }
   })
-  console.log(`${label.padEnd(10)} ${s.mode.padEnd(6)} spd ${s.spd.padStart(5)} pos(${s.x},${s.y},${s.z}) alt ${s.alt} storm ${s.storm} flow ${s.flow} ${s.ev}`)
+  console.log(`${label.padEnd(10)} ${s.mode.padEnd(6)} spd ${s.spd.padStart(5)} pos(${s.x},${s.y},${s.z}) alt ${s.alt} stall ${s.stall} wind ${s.wind} ${s.ev}`)
 }
 const hold = async (ms, label, every = 250) => {
   const n = Math.max(1, Math.round(ms / every))
@@ -62,30 +62,25 @@ await hold(2500, 'swing')
 await shot('02-swing')
 await hold(2500, 'swing')
 await page.mouse.up({ button: 'left' })
+await page.keyboard.up('KeyW')
 await hold(500, 'rel')
-// fly: press and hold Space in the air
+// glide: hold Space in the air; S flares, W pushes the nose down
 await page.keyboard.down('Space')
-await hold(2000, 'fly')
-await shot('03-fly')
-await page.keyboard.down('ShiftLeft')
-await hold(2000, 'boost')
-await shot('04-boost')
-await page.keyboard.up('ShiftLeft')
-await page.keyboard.up('Space')
-// dive and slam
-await page.keyboard.down('KeyC')
+await hold(2000, 'glide')
+await shot('03-glide')
+await page.keyboard.down('KeyS')
+await hold(1500, 'flare')
+await shot('04-flare')
+await page.keyboard.up('KeyS')
+await page.keyboard.down('KeyW')
 await hold(3000, 'dive')
 await shot('05-dive')
-await page.keyboard.up('KeyC')
-await hold(800, 'after')
 await page.keyboard.up('KeyW')
-// jump + zip + bolt
+await page.keyboard.up('Space')
+await hold(1500, 'after')
+// jump
 await page.keyboard.press('Space')
-await hold(300, 'jump', 150)
-await page.keyboard.press('KeyQ')
-await hold(600, 'zip', 150)
-await page.keyboard.press('KeyF')
-await hold(600, 'bolt', 200)
+await hold(600, 'jump', 150)
 await shot('06-end')
 const stats = await page.evaluate(() => window.__thor.stats())
 console.log(JSON.stringify(stats))

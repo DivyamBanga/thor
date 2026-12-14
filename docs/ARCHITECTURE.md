@@ -1,8 +1,8 @@
 # THOR — Skies of Asgard: architecture contract
 
-A browser game (three.js r187, WebGL2, Vite 8). Thor swings on a storm-tether thrown with Mjölnir,
-flies, dives, slams and zips through a floating citadel of Asgard at golden dusk. Movement feel is
-modelled on the open-source game "swing city" (MIT), and must be better.
+A browser game (three.js r187, WebGL2, Vite 8, Rapier 0.21 physics). Thor runs, jumps, glides on his
+cape and swings on Mjölnir through a floating citadel of Asgard at golden dusk. The swing is modelled
+on the open-source game "swing city" (MIT), and must be better.
 
 Everything here is **original**. Norse myth is public domain: Eddas, place names, runes, knotwork
 (Urnes/Ringerike/Borre/Mammen styles), stave churches, longhouses, Gokstad/Oseberg ship carving,
@@ -71,8 +71,9 @@ import shared read-only modules (`layout.js`, `builder.js`, `materials.js`, `gls
   `point(x, y, z)` for spire tips and rings. Register every structure taller than ~15 m.
 - `ctx.pois.push({ type, x, y, z, ...data })`: gameplay points. Types: `'apple-spot'` (a good place
   for a golden apple: rooftop, ledge, branch), `'rune-spot'` (a runestone site on the ground),
-  `'beacon-spot'` (a brazier on a high tower top), `'storm-cloud'` (a recharge cloud, `r` radius), `'perch'`.
-  The objectives system decides what to place.
+  `'beacon-spot'` (a brazier on a high tower top), `'storm-cloud'` (a column of rising wind, `r` radius;
+  `game/winds.js` turns these into updrafts), `'perch'`. The objectives system decides what to place
+  (today: golden apples; rune and beacon spots are no longer used).
 - `ctx.info[key] = value` to publish data other modules may use (e.g. `ctx.info.river`).
 - `ctx.onUpdate((dt, time, camera) => {})` for animation (water flow, banners, storm rotation).
   Keep per-frame work tiny; prefer animating in shaders through `U.uTime`.
@@ -166,17 +167,21 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
 ## Game state contracts (character, FX, audio, UI, objectives)
 - `src/player/state.js` → `player`: the simulation state, written by the physics every 1/60 s tick and
   read by everyone else. Key fields: `pos`, `renderPos` (interpolated; use this for visuals), `vel`,
-  `speed`, `flatSpeed`, `facing`, `lookYaw`, `lookPitch`, `mode` (`'ground'|'air'|'swing'|'fly'|'glide'|'dive'|'zip'|'slam'|'wall'`),
+  `speed`, `flatSpeed`, `facing`, `lookYaw`, `lookPitch`, `mode` (`'ground'|'air'|'glide'|'swing'|'tumble'`),
   `modeTime`, `grounded`, `altitude`, `move`, `anchor` (Vector3 or null), `hand` ('L'|'R'),
-  `swingPhase`, `release`, `casting`, `castTarget`, `flying`, `boosting`, `diving`, `gliding`, `flyBlend`,
-  `bank`, `zipTarget`, `storm`/`stormMax`/`stormLocked`, `flow`, `slamCharge`, `hammerOut`, `hammerPos`,
-  `airTime`, `landImpact`, `frozen`, `warps` (bumped by every teleport, so views snap rather than tween).
-- `src/game/state.js` → `game`: `screen` (`'title'|'play'|'pause'|'map'|'results'`; the player is frozen
-  and the pointer released on every screen but `play`), `trial`, `trials`, `collect`, `saga`, `markers`,
-  `objective`, `hudVisible`, `actions` (start, resume, pause, respawn, openMap, setTime, setSetting,
+  `swingPhase`, `release`, `casting`, `castTarget`, `gliding`, `glideBlend`, `stall` (0..1, too slow to
+  glide), `bank`, `wind` (the air's own motion: updrafts), `tumbleSpin`/`tumbleAxis` (crash roll),
+  `hammerOut`, `hammerPos`, `airTime`, `landImpact`, `frozen`, `preview` (the anchor a swing would hook),
+  `warps` (bumped by every teleport, so views snap rather than tween).
+- Physics: `src/physics/rapier.js` owns the Rapier world (the city's static trimesh, collision groups
+  `WORLD`/`THOR`/`PROP`). Thor is a kinematic capsule moved by Rapier's character controller
+  (`src/player/physics.js`); `src/physics/props.js` adds the loose dynamic props.
+- `src/game/state.js` → `game`: `screen` (`'title'|'play'|'pause'|'results'|'settings'`; the player is
+  frozen and the pointer released on every screen but `play`), `trial`, `trials`, `collect`, `markers`,
+  `objective`, `hudVisible`, `settings`, `actions` (start, resume, pause, respawn, setTime, setSetting,
   startTrial, quitTrial, quitToTitle, resetProgress).
 - `src/core/input.js` → `input.menuMode` is set by game.js whenever the screen is not `play`: the D-pad then
-  navigates menus instead of acting as time of day / respawn.
+  navigates menus instead of acting as respawn.
 - `src/core/events.js` → `events.on(name, fn)` / `events.emit(name, data)`. Gameplay events:
 
   | event | data | emitted by |
@@ -186,29 +191,22 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   | `attach` | `{ anchor, normal, hand, speed }` | physics |
   | `release` | `{ quality 0..1, grade, speed, vel, manual }` | physics |
   | `perfect` | `{ speed }` (a perfect release) | physics |
-  | `jump` | `{ pos, blast?, slam?, grip? }`; no flag = ground jump (dust); `blast` bolt leap, `slam` slam jump, `grip` wall hop | physics |
-  | `land` | `{ pos, speed, hard }` | physics |
-  | `slam` | `{ pos, power 0..1 }` ground pound after a dive | physics |
-  | `bonk` | `{ pos, speed }` wall impact above 30 m/s (airborne hits also scramble Thor up the wall) | physics |
-  | `flyStart` / `flyStop` / `boostStop` / `diveStart` / `diveStop` / `glideStart` | `{ pos }` | physics |
-  | `boostStart` | `{ pos, speed }` | physics |
-  | `zip` | `{ from, to, point }` hammer yank | physics |
-  | `zipArrive` | `{ pos }` yank finished | physics |
+  | `jump` | `{ pos, grip? }`; `grip` = a hop off a wall | physics |
+  | `land` | `{ pos, speed, hard, roll? }` | physics |
+  | `crash` | `{ pos, speed, normal }` landing or hitting a wall above 33 m/s: Thor tumbles | physics |
+  | `getUp` | `{ pos }` the tumble is over | physics |
+  | `bonk` | `{ pos, speed, normal }` wall impact above 19 m/s | physics |
+  | `glideStart` | `{ pos, speed }` | physics |
+  | `glideStop` | `{ pos }` | physics |
+  | `glideBrake` | none, S pressed in a glide (flare) | physics |
+  | `updraft` | `{ strength }` a glider entered rising wind | physics |
   | `hammerCatch` | `{ pos, side 'L'\|'R', power 0.6..1 }` the thrown hammer arcs back into a fist (fx sparks, audio 'catch' smack) | thor (view) |
-  | `bolt` | `{ from, to, hit, normal }` lightning strike (F) | physics |
-  | `boltFail` | `{}` F pressed with too little storm | physics |
-  | `nearMiss` | `{ pos, dist, speed }` skimming a surface fast | physics |
-  | `stormEmpty` | `{}` | physics |
-  | `stormRestored` / `stormFull` | `{ reason }` | player api |
-  | `shake` | `{ amount 0..1, duration }` camera shake request; one emitter per event (slam: fx, power-scaled) | anyone |
-  | `respawn` | `{ pos }` | physics |
+  | `shake` | `{ amount 0..1, duration }` camera shake request | physics |
+  | `respawn` | `{ pos, fell? }` | physics |
   | `ring` | `{ index, total, split, delta, pos }` | trials |
   | `trialCountdown` | `{ n, id }` 3, 2, 1, 0 (0 coincides with `trialStart`) | trials |
   | `trialStart` / `trialFinish` | `{ id, name, time, medal, best, newBest }` | trials |
   | `apple` | `{ id, count, total, pos }` | collectibles |
-  | `rune` | `{ id, count, total, title, verse, lines, pos }` | collectibles |
-  | `beacon` | `{ id, count, total, by, pos }` | collectibles |
-  | `saga` | `{ name, points, combo, multiplier }` trick scored | saga |
   | `toast` | `{ title, text, kind }` UI message | anyone |
   | `time` | `{ name }` time of day changed | game |
   | `screen` | `{ screen }` menu screen changed (game and ui both emit) | game, ui |
@@ -219,30 +217,28 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   | `stick` | `{ active, ox, oy, x, y }` touch stick | input |
 
 - Input: `src/core/input.js` (`Input`): `down(action)`, `take(action)` (latched press),
-  `move {x, y}`, `consumeLook(dt)`, `bindTouchButton(el, action)`, `device`. Actions: `swing jump dive
-  boost zip bolt reset pause mute hud time map confirm back`.
-  Default keys: WASD move; mouse look; **LMB/E** swing (hold); **Space** jump, and hold in the air to fly;
-  **Shift** boost; **C/Ctrl** dive (slam on impact); **RMB/Q** hammer zip; **F/MMB** lightning bolt;
-  **R** respawn; **Esc/P** pause; **M** mute; **N** time of day; **H** hide HUD; **Tab** map.
-  Gamepad: RT/RB swing, A jump/fly, LT/L3 boost, B dive, X zip, Y bolt, Start pause, Back map, D-pad down respawn.
+  `move {x, y}`, `consumeLook(dt)`, `bindTouchButton(el, action)`, `device`. Actions: `swing jump reset
+  pause mute hud confirm back`.
+  Default keys: WASD move (in a glide W dives, S flares); mouse look (steers a glide); **LMB/E** swing
+  (hold); **Space** jump, and hold in the air to glide; **R** respawn; **Esc/P** pause; **M** mute;
+  **H** hide HUD. Gamepad: A jump/glide, X/RB/RT swing, Start pause, D-pad down respawn.
 - Storage: `src/core/storage.js` `store.get(key, fallback)` / `store.set(key, value)` (keys are auto-prefixed `thor-`).
 
 ## Game design summary (for everyone)
+- **Run and jump**: a kinematic capsule on Rapier's character controller (autostep 0.55 m, slides on
+  slopes above 47°). Gravity 23.5 m/s².
 - **Swing** (hold LMB): Mjölnir is thrown, hooks the best anchor ahead (scored like swing city: ideal
   distance grows with speed, prefers high anchors, steep lines, alternating hands, never the same one
   twice). Releasing at the right point in the arc gives a graded release (perfect/great/good) with a
-  speed bonus and storm charge.
-- **Fly** (hold Space in the air): powered flight drains the **storm meter**; Shift boosts (faster
-  drain). Stop steering and Thor settles into a cheap hover. Lightning (F) costs 25. Empty meter →
-  glide only, until it recovers to 15%. A level glide sinks gently at ~30 m/s; it never climbs for free.
-- **Walls**: a hard airborne hit (swing, air, glide, fly) turns part of the lost speed into a scramble
-  up the face, so a crash costs momentum but never leaves Thor dead against the stone.
-- **Recharge** by playing well: perfect releases (+14, great +8, good +3), swinging (+2..6/s with speed),
-  resting on the ground (+7/s after a beat), skimming close to surfaces at speed (+6..12/s), fast dives
-  (+5/s), the charged cloud sea (+22/s), storm clouds, rune rings, golden apples, slams (+10).
-- **Dive** (C): fold and plummet, ~2× gravity, terminal ~110 m/s; hitting the ground = **slam**
-  (shockwave, lightning burst).
-- **Zip** (RMB/Q): yank yourself toward a surface ahead (2 charges, 0.3 s).
-- **Altitude**: soft ceiling ~900 m (storm drains twice as fast), hard ceiling 2300 m.
-- **Objectives**: 5 Trials (rune-ring races with medals), 30 Golden Apples of Iðunn, 9 Beacons to
-  light with lightning, 12 Runestones with original verses, Saga style score for chained moves.
+  speed bonus. Swing speed is capped at 62 m/s.
+- **Glide** (hold Space in the air): the course follows the camera, 0.14 rad below it. Speed changes
+  with gravity along the path minus drag: parasitic `k·v²` (k = 0.0036, ×2.8 while S flares) plus
+  induced drag that grows as the glider slows (`400·cos²(pitch)/v²`). Best glide ~18 m/s (ratio ~10),
+  a level look settles near 28 m/s. Below 12 m/s it stalls: steering weakens and the nose drops until
+  speed returns. Turn rate is limited by speed. A glider rides `wind`: updraft columns (`winds.js`)
+  lift it.
+- **Impacts**: landing under 14 m/s is soft, 21–33 heavy (shake), 33+ is a crash: Thor tumbles for a
+  moment (bounce capped at 8 m/s) and blasts nearby props away. Wall hits above 19 m/s bonk; a glider
+  that grinds into a wall drops out of the glide.
+- **Objectives**: 3 Trials (rune-ring courses with medals: First Thunder, Eye of the Storm, Bifröst
+  Run) and 30 Golden Apples of Iðunn marked by pillars of light.

@@ -8,6 +8,7 @@ import { createPhysics } from '../player/physics.js'
 import { createRig } from '../player/camera.js'
 import { createRapier } from '../physics/rapier.js'
 import { createWinds } from './winds.js'
+import { createProps } from '../physics/props.js'
 import { game } from './state.js'
 import { events } from '../core/events.js'
 import { store } from '../core/storage.js'
@@ -72,6 +73,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   const audio = await load('../audio/audio.js', 'createAudio', { camera })
   const objectives = await load('./objectives.js', 'createObjectives', ctx)
   const ui = await load('../ui/ui.js', 'createUI', { input, ctx, camera, renderer, R })
+  const props = createProps(ctx, rapier, objectives ? objectives.trials.routes.map((r) => r.startPos) : [])
   if (audio) safe(audio, 'setVolumes')({ master: S.master, music: S.music, sfx: S.sfx })
 
   // ---------- time of day
@@ -205,6 +207,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       let n = 0
       while (acc >= STEP && n < 12) { physics.tick(STEP); acc -= STEP; n++ }
       if (n === 12) acc = 0
+      props.update()
       const alpha = acc / STEP
       player.renderPos.lerpVectors(player.prevPos, player.pos, alpha)
       if (objectives) safe(objectives, 'update')(dt, time, camera)
@@ -264,7 +267,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
 
   return {
     start() { requestAnimationFrame((t) => { last = t; frame(t) }) },
-    physics, rapier, winds, rig, thor, fx, audio, objectives, ui,
+    physics, rapier, winds, props, rig, thor, fx, audio, objectives, ui,
     player, state: game, events, api,
   }
 }

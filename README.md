@@ -1,44 +1,43 @@
 # THOR — Skies of Asgard
 
-Swing on a storm-tether thrown with Mjölnir, fly, dive, slam and call lightning through a
-floating citadel of Asgard above an endless sea of clouds.
+Run, jump, glide and swing on Mjölnir through a floating citadel of Asgard above an endless
+sea of clouds.
 
 **Play:** https://divyambanga.github.io/thor/
 
-Everything you see and hear is generated in code at load time: the realm, the god of thunder,
-the sky, the clouds, the music and every sound. No image, model or audio files are downloaded.
+The realm, the sky, the clouds, the music and every sound are generated in code at load time.
+Thor, Mjölnir, the loose props and the surface textures are modelled and baked in Blender
+(sources in `tools/blender`) and shipped as compressed glTF and WebP files.
 
 ## Controls
 
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
-| Move | WASD | Left stick |
-| Look | Mouse | Right stick |
-| Swing (hold), release at the bottom of the arc | Left mouse / E | RT / RB |
-| Jump; hold in the air to **fly** | Space | A |
-| Boost | Shift | LT / L3 |
-| Dive, slam on impact | C / Ctrl | B |
-| Hammer zip | Right mouse / Q | X |
-| Lightning | F / middle mouse | Y |
+| Move (in a glide: W dives, S flares) | WASD | Left stick |
+| Look (in a glide: steers) | Mouse | Right stick |
+| Jump; hold in the air to **glide** | Space | A |
+| Swing (hold), release at the bottom of the arc | Left mouse / E | X / RB / RT |
 | Respawn | R | D-pad down |
 | Pause | Esc / P | Start |
-| Map | Tab | Back |
-| Time of day | N | D-pad up |
 | Mute / hide HUD | M / H | |
 
-Touch screens get an on-screen stick and buttons.
+Touch screens get an on-screen stick and buttons. Time of day is in the pause menu.
 
 ## How it plays
 
+- **Run and jump.** Thor moves as a Rapier physics character: he walks up steps, slides down
+  rock that is too steep, and knocks aside the barrels and crates in the city squares.
+- **Glide.** Hold jump in the air and the cape catches the wind. It is a real glider: there is
+  drag, so it never climbs for free. Look down to gain speed and up to trade it for height. Fly
+  too slowly and it stalls, the nose drops and you fall until you have speed again. W dives and
+  S flares (airbrake). Shafts of rising wind over the great halls lift a glider high.
 - **Swing.** Hold to throw Mjölnir; it hooks the best anchor ahead (towers, roofs, beams,
   branches, chains, the underside of the Bifröst). Let go just past the bottom of the arc for a
-  *perfect* release. Clean releases build **flow**, which raises your top speed.
-- **Fly.** Hold jump in the air. Flight spends the **storm meter**, and boost spends it faster.
-  Climbing costs speed and diving earns it. When the storm runs dry you can only glide.
-- **Recharge by playing well:** perfect releases, swinging, skimming close to surfaces at speed,
-  dives, slams, storm clouds, rune rings, golden apples, and standing on solid ground.
-- **Explore and master:** 5 timed Trials, 30 Golden Apples of Iðunn, 9 Beacons to light with
-  lightning, 12 Runestones with verses, and a Saga score for chained moves.
+  *perfect* release and a burst of speed.
+- **Landings.** Touch down gently, roll out a heavy landing, or come in too fast and Thor
+  crashes and tumbles, scattering anything loose nearby.
+- **Goals:** 3 timed Trials through rune rings (with medals) and 30 Golden Apples of Iðunn,
+  marked by pillars of light.
 
 ## Development
 
@@ -56,10 +55,13 @@ The architecture contract for the codebase is in [docs/ARCHITECTURE.md](docs/ARC
 
 ## Credits
 
-- Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)
-  and [postprocessing](https://github.com/pmndrs/postprocessing).
+- Built with [three.js](https://threejs.org), [Rapier](https://rapier.rs) (physics),
+  [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh),
+  [postprocessing](https://github.com/pmndrs/postprocessing), [N8AO](https://github.com/N8python/n8ao)
+  (ambient occlusion), [Blender](https://www.blender.org) and
+  [glTF Transform](https://gltf-transform.dev) (model compression).
 - The swing model (scored anchor search, one-way velocity tether, asymmetric line gravity, graded
-  releases and flow) is inspired by the open-source game
+  releases) is inspired by the open-source game
   [swing](https://github.com/earthtojake/swing) (MIT).
 - Fonts: Cinzel, Alegreya Sans and Noto Sans Runic (SIL Open Font License).
 - Norse myth (the Eddas) is public domain. All designs, verses and music here are original.

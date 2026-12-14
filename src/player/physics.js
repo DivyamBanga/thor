@@ -58,8 +58,9 @@ export function createPhysics({ collision, anchors, input, rapier, getWind }) {
   // ---- Rapier body: a kinematic capsule moved by the character controller
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(START.x, START.y + CENTER, START.z))
+  // the body touches the world and shoves props; the controller below only steers around the world
   const collider = world.createCollider(RAPIER.ColliderDesc.capsule(HALF, RADIUS)
-    .setCollisionGroups(groups(GROUP.THOR, GROUP.WORLD)), body)
+    .setCollisionGroups(groups(GROUP.THOR, GROUP.WORLD | GROUP.PROP)), body)
   const kcc = world.createCharacterController(OFFSET)
   kcc.setUp({ x: 0, y: 1, z: 0 })
   kcc.setSlideEnabled(true)

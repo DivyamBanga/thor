@@ -1,4 +1,4 @@
-// Swing bot: plays the swing with good release timing and reports speed/flow growth.
+// Swing bot: plays the swing with good release timing and reports speed growth.
 // usage: node scripts/swingbot.mjs [--angle 0.22] [--secs 20] [--extra ...] [--tp x,y,z,yaw,vx,vz]
 import { chromium } from 'playwright-core'
 import { chromePath } from './chrome.mjs'
@@ -27,7 +27,7 @@ const result = await page.evaluate(async ({ angle, secs, tp }) => {
   p.vel.set(tp[4], 0, tp[5])
   g.rig.yaw = tp[3]
   const rel = []
-  g.events.on('release', (d) => rel.push({ t: performance.now(), grade: d.grade, q: +d.quality.toFixed(2), speed: +d.speed.toFixed(1), flow: +p.flow.toFixed(2) }))
+  g.events.on('release', (d) => rel.push({ t: performance.now(), grade: d.grade, q: +d.quality.toFixed(2), speed: +d.speed.toFixed(1) }))
   let attaches = 0
   g.events.on('attach', () => attaches++)
   inp.keysDown.add('KeyW')
@@ -43,7 +43,7 @@ const result = await page.evaluate(async ({ angle, secs, tp }) => {
       else if (p.vel.y < -1 || p.grounded) inp._press('kb', 'swing')
       maxSpeed = Math.max(maxSpeed, p.speed)
       if (isFinite(p.altitude)) minAlt = Math.min(minAlt, p.altitude)
-      if (Math.round(t * 60) % 30 === 0) trace.push(`${t.toFixed(1)}s ${p.mode} v${p.speed.toFixed(0)} y${p.pos.y.toFixed(0)} alt${isFinite(p.altitude) ? p.altitude.toFixed(0) : '-'} flow${p.flow.toFixed(2)}`)
+      if (Math.round(t * 60) % 30 === 0) trace.push(`${t.toFixed(1)}s ${p.mode} v${p.speed.toFixed(0)} y${p.pos.y.toFixed(0)} alt${isFinite(p.altitude) ? p.altitude.toFixed(0) : '-'}`)
       if (t > secs) { clearInterval(iv); resolve() }
     }, 8)
   })
@@ -52,7 +52,7 @@ const result = await page.evaluate(async ({ angle, secs, tp }) => {
   return { rel, attaches, maxSpeed: maxSpeed.toFixed(1), minAlt: minAlt.toFixed(1), trace, final: { mode: p.mode, speed: p.speed.toFixed(1), pos: p.pos.toArray().map((v) => v.toFixed(0)).join(',') } }
 }, { angle, secs, tp })
 console.log('attaches', result.attaches, 'maxSpeed', result.maxSpeed, 'minAlt', result.minAlt, 'final', JSON.stringify(result.final))
-for (const r of result.rel) console.log(`release ${r.grade.padEnd(7)} q${r.q} speed ${r.speed} flow ${r.flow}`)
+for (const r of result.rel) console.log(`release ${r.grade.padEnd(7)} q${r.q} speed ${r.speed}`)
 console.log(result.trace.filter((_, i) => i % 2 === 0).join('\n'))
 if (logs.length) console.log('--- errors ---\n' + [...new Set(logs)].slice(0, 20).join('\n'))
 await browser.close()
