@@ -11,11 +11,11 @@ import { lerp, smoothstep, clamp } from '../core/math.js'
 const V3 = THREE.Vector3
 const lin = (hex) => new THREE.Color(hex)
 
-// spectrum used for crystal accents: fire red -> gold -> green -> blue -> violet
-const SPEC = ['#ff3a1a', '#ff7a1a', '#ffc21a', '#5fe05a', '#2fb4ff', '#6a50ff', '#b44cf0']
+// pale pearl-prism tints for the ribs and lamps (the saturated spectrum lives only in the road's edge shimmer)
+const SPEC = ['#ffe2b0', '#ffd0d8', '#d4e0ff', '#c8ffe4', '#ffe2b0']
 
 // ---------------------------------------------------------------------------------------------
-// Bridge shader: rainbow bands across the width with a fiery core, flowing light, glassy hull.
+// Bridge shader: a broad luminous road, white-gold core, prismatic edge, pearly hull.
 // ---------------------------------------------------------------------------------------------
 const BRIDGE_VS = /* glsl */ `
   attribute vec3 bd;
@@ -30,25 +30,6 @@ const BRIDGE_FS = /* glsl */ `
   ${NOISE_GLSL}
   ${SKY_GLSL}
   varying vec3 vBd; varying vec3 vWp; varying vec3 vN;
-  vec3 spectrum(float q) {
-    vec3 c0 = vec3(1.0, 0.45, 0.06);   // hot gold core
-    vec3 c1 = vec3(1.0, 0.10, 0.03);   // fire red
-    vec3 c2 = vec3(1.0, 0.42, 0.04);   // orange
-    vec3 c3 = vec3(1.0, 0.80, 0.10);   // yellow
-    vec3 c4 = vec3(0.03, 0.75, 0.12);  // green
-    vec3 c5 = vec3(0.02, 0.35, 1.0);   // blue
-    vec3 c6 = vec3(0.18, 0.06, 0.9);   // indigo
-    vec3 c7 = vec3(0.6, 0.1, 0.85);  // violet
-    float x = q * 7.0;
-    vec3 c = mix(c0, c1, smoothstep(0.0, 1.0, x));
-    c = mix(c, c2, smoothstep(1.0, 2.0, x));
-    c = mix(c, c3, smoothstep(2.0, 3.0, x));
-    c = mix(c, c4, smoothstep(3.0, 4.0, x));
-    c = mix(c, c5, smoothstep(4.0, 5.0, x));
-    c = mix(c, c6, smoothstep(5.0, 6.0, x));
-    c = mix(c, c7, smoothstep(6.0, 7.0, x));
-    return c;
-  }
   void main() {
     vec3 N = normalize(vN);
     vec3 V = normalize(cameraPosition - vWp);
@@ -56,41 +37,62 @@ const BRIDGE_FS = /* glsl */ `
     float l = vBd.z;
     float flow = fbm2(vec2(l * 0.03 - uTime * 0.5, vBd.x * 2.4 + uTime * 0.08));
     float flow2 = vnoise2(vec2(l * 0.22 - uTime * 2.2, vBd.x * 7.0));
-    float q = clamp(a * 0.97 + (flow - 0.5) * 0.2, 0.0, 1.0);
-    vec3 rain = spectrum(q);
     float top = smoothstep(0.3, 0.75, N.y);
     float fr = pow(1.0 - abs(dot(N, V)), 2.2);
+    // prismatic shimmer: an iridescent hue that drifts along the road and across it
+    float hueT = l * 0.012 - uTime * 0.25 + a * 1.6 + flow * 0.5;
+    vec3 prism = 0.5 + 0.5 * cos(6.2831 * (hueT + vec3(0.0, 0.33, 0.67)));
+    prism = mix(vec3(dot(prism, vec3(0.333))), prism, 0.8);
     // light pulses racing along the bridge
-    float pulse = pow(0.5 + 0.5 * sin(l * 0.045 - uTime * 3.0 + vBd.x * 1.5), 7.0);
-    // fine energy streaks along the length
+    float pulse = pow(0.5 + 0.5 * sin(l * 0.045 - uTime * 3.0), 7.0);
     float streak = pow(abs(sin(vBd.x * 21.0 + flow * 5.0 + uTime * 0.4)), 24.0);
-    // twinkling crystal sparks
     vec2 cell = floor(vec2(l * 0.8, vBd.x * 16.0));
     float h = hash12(cell);
-    float tw = step(0.945, h) * pow(max(0.0, sin(uTime * (2.0 + h * 5.0) + h * 80.0)), 6.0);
     vec2 cf = fract(vec2(l * 0.7, vBd.x * 14.0)) - 0.5;
     float spark = step(0.95, h) * smoothstep(0.22, 0.0, length(cf)) * pow(max(0.0, sin(uTime * (2.0 + h * 5.0) + h * 80.0)), 6.0);
-    // the fiery core burns hotter than the cool violet rim
-    float burn = 1.0 + 0.9 * smoothstep(0.35, 0.0, a) * (0.7 + 0.6 * flow);
-    // stained-glass bands: bright centres, dark seams between the colours
-    float bf = fract(q * 7.0);
-    float seam = smoothstep(0.0, 0.1, bf) * smoothstep(1.0, 0.9, bf);
-    vec3 bandCol = pow(rain, vec3(1.25)) * mix(0.3, 1.0, seam);
-    // flame tongues licking along the fiery core
-    float flame = fbm2(vec2(l * 0.12 - uTime * 3.2, vBd.x * 5.0 + uTime * 0.6));
-    float coreHeat = smoothstep(0.42, 0.0, a) * smoothstep(0.25, 0.85, flame);
-    vec3 topCol = bandCol * (0.42 + 0.35 * flow2 + 0.7 * pulse) * burn + vec3(1.0, 0.45, 0.1) * coreHeat * 0.95 + vec3(1.0, 0.85, 0.6) * (streak * 0.18 + spark * 2.0);
-    // hull: deep refractive crystal, brighter at grazing angles and along facet lines
+    // the road: warm opal paving, gold lane lines, a gold curb, a prismatic edge and a blazing white-gold core
+    float core = smoothstep(0.2, 0.0, a);
+    float lane = smoothstep(0.035, 0.0, abs(a - 0.5));
+    float curb = smoothstep(0.78, 0.84, a) * smoothstep(0.9, 0.86, a);
+    float edge = smoothstep(0.88, 0.97, a);
+    float joint = smoothstep(0.05, 0.0, abs(fract(l / 9.0) - 0.5) - 0.44);
+    vec3 road = mix(vec3(1.0, 0.82, 0.58), prism, 0.28 * smoothstep(0.3, 0.9, a)) * (0.5 + 0.22 * flow2 + 0.15 * flow);
+    road *= 1.0 - 0.35 * joint;
+    vec3 topCol = road + vec3(1.0, 0.72, 0.28) * (lane * 1.3 + curb * 1.1)
+      + vec3(1.0, 0.82, 0.5) * core * (2.4 + 1.8 * pulse + 0.8 * flow)
+      + prism * edge * 2.8 + vec3(1.0, 0.9, 0.7) * (streak * 0.14 + spark * 2.2 + pulse * 0.25 * (1.0 - a));
+    // hull: pearly crystal, brighter at grazing angles
     float depth = vBd.y;
     float facet = pow(abs(sin(l * 0.35 + vBd.x * 5.0)), 16.0);
-    vec3 hullBase = mix(rain, vec3(0.30, 0.20, 0.95), smoothstep(0.1, 0.9, depth));
-    vec3 hullCol = hullBase * (0.08 + 0.8 * fr + 0.3 * pulse * (1.0 - depth)) + hullBase * facet * 0.3 * (1.0 - depth * 0.6);
+    vec3 hullBase = mix(vec3(1.0, 0.8, 0.6), prism, 0.55 + 0.3 * depth);
+    vec3 hullCol = hullBase * (0.1 + 0.9 * fr + 0.3 * pulse * (1.0 - depth)) + hullBase * facet * 0.3 * (1.0 - depth * 0.6);
     vec3 col = mix(hullCol, topCol, top);
-    float alpha = mix(0.22 + 0.6 * fr, 0.9 - 0.45 * smoothstep(0.7, 1.0, a), top);
+    float alpha = mix(0.24 + 0.6 * fr, 0.97, top);
     // distant stretches of the bridge keep their blaze through the haze
-    col *= 1.0 + 1.3 * smoothstep(250.0, 1600.0, length(vWp - cameraPosition));
+    col *= 1.0 + 1.1 * smoothstep(250.0, 1600.0, length(vWp - cameraPosition));
     col = atmosphere(col, vWp, cameraPosition);
     gl_FragColor = vec4(col, alpha);
+  }`
+
+const HAZE_VS = /* glsl */ `
+  attribute vec3 bd;
+  varying vec3 vBd; varying vec3 vWp;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWp = wp.xyz; vBd = bd;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }`
+const HAZE_FS = /* glsl */ `
+  ${UNIFORMS_GLSL}
+  ${NOISE_GLSL}
+  varying vec3 vBd; varying vec3 vWp;
+  void main() {
+    float d = length(vWp - cameraPosition);
+    float near = smoothstep(60.0, 400.0, d); // never fog the player standing on the deck
+    float flow = fbm2(vec2(vBd.z * 0.02 - uTime * 0.4, vWp.y * 0.05));
+    float pulse = pow(0.5 + 0.5 * sin(vBd.z * 0.045 - uTime * 3.0), 5.0);
+    float k = vBd.x * near * (0.45 + 0.7 * flow) * (0.7 + 0.6 * pulse) * (1.0 + 2.2 * smoothstep(300.0, 1600.0, d));
+    gl_FragColor = vec4(vec3(1.0, 0.72, 0.38) * 1.8, k);
   }`
 
 const SPARK_VS = /* glsl */ `
@@ -152,7 +154,8 @@ async function buildBridge(ctx) {
   ctx.info.bifrost = { curve, total, frames }
 
   // ---- hull cross-section (loop from the keel, up the right side, across the top, down the left) ----
-  const half = [[0, -7], [4, -6.1], [8.5, -4.2], [11.8, -2.2], [13.3, -0.6], [13.6, 0.5], [12.2, 0.12], [8, 0.1], [4, 0.28], [0, 0.4]]
+  const KW = HW / 13 // the cross-section below was drawn for a 26 m road
+  const half = [[0, -7], [4, -6.1], [8.5, -4.2], [11.8, -2.2], [13.3, -0.6], [13.6, 0.5], [12.2, 0.12], [8, 0.1], [4, 0.28], [0, 0.4]].map(([q, y]) => [q * KW, y])
   const loop = half.map((p) => p.slice())
   for (let i = half.length - 2; i >= 0; i--) loop.push([-half[i][0], half[i][1]])
   const m = loop.length
@@ -214,13 +217,47 @@ async function buildBridge(ctx) {
   hull.renderOrder = 5
   ctx.add(hull)
 
+  // ---- soft additive haze hugging the road so the bridge blooms at range ----
+  {
+    const sec = Array.from({ length: 9 }, (_, i) => { const q = (i / 8) * 5.2 - 2.6; return [q, 0.3 + 14 * Math.exp(-(q * q) / 1.2), 0.7 * Math.pow(1 - Math.abs(q) / 2.6, 2)] })
+    const hn = Math.ceil(total / 24), hm = sec.length
+    const hp = new Float32Array((hn + 1) * hm * 3), hb = new Float32Array((hn + 1) * hm * 3)
+    for (let j = 0; j <= hn; j++) {
+      const f = frameAt((j / hn) * total)
+      for (let k = 0; k < hm; k++) {
+        place(f, sec[k][0] * HW, sec[k][1], tmp)
+        const o = (j * hm + k) * 3
+        hp[o] = tmp.x; hp[o + 1] = tmp.y; hp[o + 2] = tmp.z
+        hb[o] = sec[k][2]; hb[o + 2] = f.l
+      }
+    }
+    const hi = []
+    for (let j = 0; j < hn; j++) for (let k = 0; k < hm - 1; k++) {
+      const a = j * hm + k, b = a + 1, c = a + hm, d = c + 1
+      hi.push(a, b, d, a, d, c)
+    }
+    const hg = new THREE.BufferGeometry()
+    hg.setAttribute('position', new THREE.BufferAttribute(hp, 3))
+    hg.setAttribute('bd', new THREE.BufferAttribute(hb, 3))
+    hg.setIndex(hi)
+    hg.computeBoundingSphere()
+    const haze = new THREE.Mesh(hg, new THREE.ShaderMaterial({
+      uniforms: { ...U }, vertexShader: HAZE_VS, fragmentShader: HAZE_FS,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }))
+    haze.name = 'bifrost-haze'
+    haze.frustumCulled = false
+    haze.renderOrder = 6
+    ctx.add(haze)
+  }
+
   // ---- invisible solid deck + hull (collision only) ----
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3
     collision.addTriangle(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2])
   }
 
-  // ---- crystal ribs, spikes, arches, posts ----
+  // ---- pearl ribs, lamps, filament arches and pylons ----
   const cr = ctx.builder('bifrost-crystal', { collide: false })
   const gold = '#d4a447'
   const rng = ctx.rng('bifrost')
@@ -231,7 +268,6 @@ async function buildBridge(ctx) {
     return lin(SPEC[i]).lerp(lin(SPEC[(i + 1) % SPEC.length]), x - i)
   }
   const tmp2 = new V3()
-  let ribIdx = 0
   for (let l = 30; l < total - 20; l += 40) {
     const f = frameAt(l)
     const depth = 20
@@ -244,31 +280,17 @@ async function buildBridge(ctx) {
       const y = -1.2 - depth * (1 - Math.pow(Math.abs(Math.cos(a)), 1.5))
       arc.push(place(f, s, y).toArray())
     }
-    cr.tube(arc, (t) => 0.45 + 0.7 * Math.sin(t * Math.PI), 6, { color: col, glow: 1.1, collide: false })
+    // dim pearl: at range these sub-pixel loops bloomed into a scribble under the deck
+    cr.tube(arc, (t) => 0.22 + 0.3 * Math.sin(t * Math.PI), 5, { color: col, glow: 0.22, collide: false })
     // coarse anchor path along the rib
     const ap = []
     for (let k = 0; k <= K; k += 2) ap.push(arc[k])
     anchors.path(ap, 1.4)
     keel.push(place(f, 0, -1.2 - depth).toArray())
-    // hanging crystal spike at the rib apex
-    if (ribIdx % 2 === 0) {
-      const b = place(f, 0, -1.2 - depth - 1)
-      cr.cylinder(b.x, b.y - 9, b.z, 0, 2.2, 9, 6, { color: lin('#8a6aff'), glow: 1.1, collide: false })
-      cr.cylinder(b.x, b.y, b.z, 2.2, 0, 3, 6, { color: gold, kind: KIND.GOLD, collide: false })
-    }
-    ribIdx++
   }
-  // central keel beam of light linking the rib apexes
-  cr.tube(keel, 0.6, 5, { color: lin('#ff8a28'), glow: 1.1, collide: false })
+  // the keel is only a grapple route now (the glowing wire along it read as a cheap cable)
   anchors.path(keel, 1.8)
-  // small spikes hanging along the keel
-  for (let l = 20; l < total - 10; l += 17) {
-    const f = frameAt(l)
-    const b = place(f, rng.range(-3, 3), -6.4)
-    const h = rng.range(3.5, 8)
-    cr.cylinder(b.x, b.y - h, b.z, 0, rng.range(0.7, 1.4), h, 5, { color: specAt(l + 80), glow: 1.1, collide: false })
-  }
-  // edge rails (anchors under the lip) and glowing posts on the deck
+  // edge rails (anchors under the lip) and glowing lamp posts on the deck
   for (const sgn of [-1, 1]) {
     const edge = []
     for (let l = 0; l <= total; l += 20) edge.push(place(frameAt(l), sgn * (HW + 0.2), -2.2).toArray())
@@ -278,10 +300,11 @@ async function buildBridge(ctx) {
     const f = frameAt(l)
     for (const sgn of [-1, 1]) {
       const b = place(f, sgn * (HW - 0.5), 0.4)
-      cr.cylinder(b.x, b.y, b.z, 0.32, 0.12, 3.8, 4, { color: specAt(l), glow: 0.9, collide: false }, { phase: Math.PI / 4 })
+      cr.cylinder(b.x, b.y, b.z, 0.3, 0.14, 3.4, 4, { color: specAt(l), glow: 1.0, collide: false }, { phase: Math.PI / 4 })
     }
   }
-  // arches of light over the deck: Thor can swing along them
+  // thin filaments of light arch over the deck between marble pylons: Thor can swing along them
+  const py = ctx.builder('bifrost-pylons')
   let archIdx = 0
   for (let l = 90; l < total - 60; l += 160) {
     const f = frameAt(l)
@@ -292,20 +315,21 @@ async function buildBridge(ctx) {
       const a = (k / K) * Math.PI
       pts.push(place(f, (HW + 1.2) * Math.cos(a), 0.6 + rise * Math.pow(Math.sin(a), 0.78)).toArray())
     }
-    const col = specAt(l * 3)
-    cr.tube(pts, (t) => 1.2 + 1.6 * Math.sin(t * Math.PI), 6, { color: col, glow: 1.0, collide: false })
-    const pts2 = pts.map((p, k) => {
-      const t = k / K
-      return [p[0], p[1] - 3.2 * Math.sin(t * Math.PI) - 1.2, p[2]]
-    })
-    cr.tube(pts2, 0.35, 5, { color: specAt(l * 3 + 90), glow: 1.2, collide: false })
+    cr.tube(pts, (t) => 0.2 + 0.25 * Math.sin(t * Math.PI), 5, { color: specAt(l * 3), glow: 1.5, collide: false })
     anchors.path(pts.filter((_, k) => k % 2 === 0), 1.5)
     for (const sgn of [-1, 1]) {
-      const b = place(f, sgn * (HW + 1.2), 0)
-      cr.cylinder(b.x, b.y, b.z, 2.0, 1.4, 3.2, 6, { color: gold, kind: KIND.GOLD, collide: false })
+      const b = place(f, sgn * (HW + 4), 0)
+      const x = b.x, z = b.z, y0 = b.y - 6
+      py.cylinder(x, y0, z, 4.6, 3.9, 7, 8, { color: '#b9a07c', kind: KIND.STONE, aoLow: 0.5, jitter: 0.05 })
+      py.cylinder(x, y0 + 7, z, 3.4, 2.6, 36, 8, { color: '#e2d6bc', kind: KIND.MARBLE, aoLow: 0.7, jitter: 0.04 })
+      for (const h of [14, 24, 33]) py.cylinder(x, y0 + h, z, 3.5, 3.5, 1.0, 8, { color: gold, kind: KIND.GOLD })
+      py.cylinder(x, y0 + 43, z, 4.2, 2.8, 2.4, 8, { color: gold, kind: KIND.GOLD })
+      py.cylinder(x, y0 + 45.4, z, 2.2, 0, 9, 6, { color: lin('#ffe2a8'), glow: 3.0, collide: false })
+      anchors.cylinder(x, y0, z, 4, 45)
     }
     archIdx++
   }
+  ctx.addBuilder(py, { material: 'world' })
   ctx.addBuilder(cr, { material: 'world', castShadow: false, receiveShadow: false })
 
   // ---- bridge-head pylons at the south gate end ----
@@ -320,6 +344,18 @@ async function buildBridge(ctx) {
     st.cylinder(x, y0 + 45, z, 5.4, 3.6, 2.4, 8, { color: gold, kind: KIND.GOLD })
     st.cylinder(x, y0 + 47.4, z, 3.0, 0, 9, 6, { color: lin('#ffd890'), glow: 2.4, collide: false })
     anchors.cylinder(x, y0, z, 5, 47)
+  }
+  {
+    // a gilded gate arch spans the road between the head pylons
+    const pts = []
+    for (let k = 0; k <= 18; k++) {
+      const a = (k / 18) * Math.PI
+      const q = place(f0, (HW + 5) * Math.cos(a), 0)
+      pts.push([q.x, f0.p.y + 38 + 16 * Math.pow(Math.sin(a), 0.7), q.z - 6])
+    }
+    st.tube(pts, 1.0, 6, { color: gold, kind: KIND.GOLD })
+    st.tube(pts.map(([x, y, z]) => [x, y - 3, z]), 0.35, 5, { color: lin('#ffe2a8'), glow: 1.8, collide: false })
+    anchors.path(pts, 1.5)
   }
   ctx.addBuilder(st, { material: 'world' })
 

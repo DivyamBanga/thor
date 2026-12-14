@@ -33,6 +33,7 @@ export function createRig(camera, collision, post) {
     reduceMotion: false,
     locked: false,
     tip: 0,
+    drop: 0,
     time: 0,
     aim: { origin: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) },
   }
@@ -105,7 +106,7 @@ export function createRig(camera, collision, post) {
       const adj = approach(rig.pitch, target, 3.9 * k, dt) - rig.pitch
       rig.pitch += clamp(adj, -1.84 * dt, 1.68 * dt)
     } else if (!aerial && !rig.locked && rig.pitchRest > 1.5) {
-      rig.pitch = approach(rig.pitch, clamp(rig.pitch, -0.35, 0.12), 3, dt)
+      rig.pitch = approach(rig.pitch, clamp(rig.pitch, -0.55, 0.12), 3, dt) // -0.55 keeps START.pitch's view of the city
     }
     player.lookYaw = rig.yaw
     player.lookPitch = rig.pitch
@@ -141,8 +142,21 @@ export function createRig(camera, collision, post) {
 
     // ---- place the eye, with collision
     const pitch = clamp(rig.pitch + rig.tip, -1.45, 1.4)
-    _fwd.set(-Math.sin(rig.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(rig.yaw) * Math.cos(pitch))
     _right.set(Math.cos(rig.yaw), 0, -Math.sin(rig.yaw))
+    // looking up swings the boom down behind Thor: keep the eye above the floor by orbiting less
+    // while still looking at the full pitch (Thor drops toward the bottom of the frame instead of
+    // the boom folding under him)
+    let dropT = 0
+    if (pitch > 0.1 && collision.bvh) {
+      const g = collision.groundBelow(rig.pivot, 8)
+      if (isFinite(g)) {
+        const sinMax = (rig.pivot.y - g - 0.8) / Math.max(1, wantArm)
+        if (sinMax < Math.sin(pitch)) dropT = pitch - Math.asin(clamp(sinMax, -0.2, 1))
+      }
+    }
+    rig.drop = approach(rig.drop, dropT, dropT > rig.drop ? 14 : 7, dt)
+    const place = pitch - rig.drop
+    _fwd.set(-Math.sin(rig.yaw) * Math.cos(place), Math.sin(place), -Math.cos(rig.yaw) * Math.cos(place))
     _want.copy(rig.pivot).addScaledVector(_fwd, -wantArm).addScaledVector(_right, rig.lead)
     const dist = rig.pivot.distanceTo(_want)
     let allowed = wantArm

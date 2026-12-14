@@ -582,7 +582,6 @@ export function createTrials(ctx, fx, P) {
     Object.assign(game.trial, { state: 'finished', time: t, medal, best: r.rec.best, newBest })
     syncList()
     events.emit('trialFinish', { id: r.id, name: r.name, time: t, medal, best: r.rec.best, newBest })
-    events.emit('toast', { title: `${medal ? medal.toUpperCase() + ' - ' : ''}${r.name}`, text: `${fmt(t)}${newBest && prev != null ? '  New best!' : ''}`, kind: 'trial' })
   }
 
   const offRespawn = events.on('respawn', () => {

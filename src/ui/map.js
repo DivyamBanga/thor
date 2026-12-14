@@ -23,7 +23,11 @@ export function createMap(ui) {
   title.append(h('span', 'mt-main', 'ASGARD'), h('span', 'mt-sub', 'the citadel above the cloud sea'))
   const zoomBtn = h('button', 'btn small zoom')
   zoomBtn.type = 'button'
-  head.append(title, zoomBtn)
+  const closeBtn = h('button', 'btn small zoom', 'Close')
+  closeBtn.type = 'button'
+  const btns = h('div', 'map-btns')
+  btns.append(zoomBtn, closeBtn)
+  head.append(title, btns)
   const wrap = h('div', 'map-wrap')
   const cv = document.createElement('canvas')
   cv.className = 'map-canvas'
@@ -490,9 +494,10 @@ export function createMap(ui) {
   return {
     el,
     zoomBtn,
+    closeBtn,
     toggleZoom,
     setDevice(device, glyphsFn) {
-      legend.querySelector('.close-hint').textContent = `${glyphsFn('map', device).join(' / ') || 'Tab'} or ${glyphsFn('back', device).join(' / ')} to close   ·   ${glyphsFn('confirm', device).join(' / ')} to change scale`
+      legend.querySelector('.close-hint').textContent = device === 'touch' ? 'Tap Close to leave' : `${glyphsFn('map', device).join(' / ')} or ${glyphsFn('back', device).join(' / ')} to close   ·   ${glyphsFn('confirm', device).join(' / ')} to change scale`
     },
     update(time, visible) {
       if (!visible) return

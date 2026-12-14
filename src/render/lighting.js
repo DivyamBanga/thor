@@ -9,6 +9,7 @@ const _c = new THREE.Vector3()
 const _ls = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _mi = new THREE.Matrix4()
+const _o = new THREE.Vector3()
 const ORIGIN = new THREE.Vector3(0, 0, 0)
 const UPV = new THREE.Vector3(0, 1, 0)
 
@@ -29,8 +30,12 @@ export function createLighting(scene, renderer, tier) {
   const hemi = new THREE.HemisphereLight(0xbcd0ff, 0x3a2a20, 0.6)
   scene.add(hemi)
 
+  // casters beyond ~80% of the shadow extent cover a few texels but redraw at full detail: drop them.
+  // spheres are in world space (chunks and nature cells have identity matrices)
+  const casters = []
+
   const state = {
-    sun, hemi,
+    sun, hemi, casters,
     extent: 140,
     targetExtent: 140,
     frame: 0,
@@ -43,6 +48,18 @@ export function createLighting(scene, renderer, tier) {
       hemi.color.set(p.hemiSky[0])
       hemi.groundColor.set(p.hemiGround[0]).multiplyScalar(p.hemiGround[1] / Math.max(1e-3, p.hemiSky[1]))
       hemi.intensity = p.hemiSky[1]
+    },
+    // call once after the world is built; Thor and effects added later are not collected
+    collectCasters(root) {
+      casters.length = 0
+      root.updateMatrixWorld(true) // runs before the first render: matrices may not be current yet
+      root.traverse((o) => {
+        if (!o.isMesh || !o.castShadow) return
+        let bs
+        if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere }
+        else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); bs = o.geometry.boundingSphere }
+        casters.push({ o, c: bs.center.clone().applyMatrix4(o.matrixWorld), r: bs.radius })
+      })
     },
     // focus: point to centre shadows on (player); view: camera; height: altitude above ground
     update(focus, camera, height = 0, speed = 0) {
@@ -80,6 +97,19 @@ export function createLighting(scene, renderer, tier) {
       _ls.applyMatrix4(_m)
       sun.target.position.copy(_ls)
       sun.position.copy(_ls).addScaledVector(dir, 800 + state.extent)
+      if (state.frame % 4 === 0) {
+        // distance across the light, not straight-line: the box runs ~800 m sunward, and at a low sun
+        // a tall tower far toward the sun still shades the ground Thor stands on
+        const R = state.extent * 0.8
+        for (const k of casters) {
+          _o.subVectors(k.c, _c)
+          const along = _o.dot(dir)
+          const d = Math.sqrt(Math.max(0, _o.lengthSq() - along * along)) - k.r
+          // hysteresis so a chunk on the border does not flicker
+          if (d > R) k.o.castShadow = false
+          else if (d < R * 0.92) k.o.castShadow = true
+        }
+      }
       sun.target.updateMatrixWorld()
       sun.updateMatrixWorld()
     },

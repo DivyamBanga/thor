@@ -202,7 +202,7 @@ export function wallPoint(theta) {
 // Bifröst: control points of the burning bridge from the south gate to Himinbjörg.
 // ---------------------------------------------------------------------------------------------
 export const BIFROST = {
-  width: 26,
+  width: 36, // a broad road: it has to read from the city
   points: [
     [0, 312, 700], [10, 340, 860], [60, 410, 1150], [190, 480, 1500], [370, 478, 1880], [540, 410, 2250], [640, 345, 2520], [672, 332, 2600],
   ],
@@ -279,13 +279,13 @@ export const BOUNDS = { radius: 4600, ceiling: 2300, floor: -120 }
 
 // Player start: the high seat atop Hliðskjálf
 // spawn: the tip of the prow that juts from Hliðskjálf's crown, looking out over the city
-const PROW = Math.PI / 4 // over the city's heart, Bifröst's arc on the right
+const PROW = 0.4 // over the city: Thingstead and the streets ahead, Bifröst's arc at the right edge
 export const START = {
   x: LANDMARKS.hlidskjalf.x + Math.cos(PROW) * 15.5,
   y: LANDMARKS.hlidskjalf.pad + LANDMARKS.hlidskjalf.height + 2,
   z: LANDMARKS.hlidskjalf.z + Math.sin(PROW) * 15.5,
   yaw: Math.atan2(-Math.cos(PROW), -Math.sin(PROW)),
-  pitch: -0.26, // camera pitch on spawn and respawn
+  pitch: -0.5, // camera pitch on spawn and respawn
   prow: PROW,
 }
 

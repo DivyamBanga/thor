@@ -51,6 +51,7 @@ export class Input {
     this.locked = false
     this.device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'kbm'
     this.enabled = true
+    this.menuMode = false // set by the glue outside play: D-pad navigates menus instead of time/respawn
     this.wantLock = false
     this.settings = {
       sensitivity: store.get('sensitivity', 1),
@@ -108,11 +109,16 @@ export class Input {
   requestLock() {
     if (this.device === 'touch' || document.pointerLockElement === this.canvas) return
     this.wantLock = true
+    // the plain retry covers browsers without unadjustedMovement; it rejects too when Chrome rate-limits
+    // re-locks (fast Esc), so swallow that as well: the 'lockerror' hint tells the player to click
+    const retry = () => {
+      try { const q = this.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}) } catch { /* ignore */ }
+    }
     try {
       const p = this.canvas.requestPointerLock({ unadjustedMovement: true })
-      if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock() } catch { /* ignore */ } })
+      if (p && p.catch) p.catch(retry)
     } catch {
-      try { this.canvas.requestPointerLock() } catch { /* ignore */ }
+      retry()
     }
   }
   exitLock() {
@@ -274,7 +280,8 @@ export class Input {
         if (i === 6) this.analog.boost = Math.max(this.analog.boost, val)
         if (!name) continue
         const key = gp.index + ':' + i
-        if (pressed && !this.padPrev[key]) { this._setDevice('pad'); this._press('pad', name) }
+        // release still runs in menu mode so a button held across a screen change cannot stay stuck
+        if (pressed && !this.padPrev[key]) { this._setDevice('pad'); if (!(this.menuMode && i >= 12 && i <= 15)) this._press('pad', name) }
         if (!pressed && this.padPrev[key]) {
           // only release the action if no other pad button maps to it and is held
           let other = false
@@ -282,6 +289,12 @@ export class Input {
           if (!other) this._release('pad', name)
         }
         this.padPrev[key] = pressed
+      }
+      if (this.menuMode) {
+        const dp = (i) => (btn[i] && btn[i].pressed ? 1 : 0)
+        const ddx = dp(15) - dp(14), ddy = dp(12) - dp(13)
+        if (ddx || ddy) this._setDevice('pad')
+        this.padMove.x += ddx; this.padMove.y += ddy
       }
       // A doubles as confirm, B as back in menus
       const a = btn[0] && btn[0].pressed, bb = btn[1] && btn[1].pressed

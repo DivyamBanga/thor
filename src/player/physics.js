@@ -24,7 +24,7 @@ export const TUNE = {
   airHop: 9, airCarry: 17, airLean: 13, airTurn: 0.8,
   swingPace: 35, swingFlow: 25,
   flyThrust: 38, flyTerm: 44, boostThrust: 82, boostTerm: 80, flyGravity: 0.55,
-  flyDrain: 11, boostDrain: 14, hoverDrain: 8,
+  flyDrain: 7.7, boostDrain: 11.5, hoverDrain: 3.5, // ~13 s of cruise (570 m) or ~5.4 s of boost per tank
   diveGravity: 2.15, terminal: 108, diveTerminal: 112,
   zipReach: 90, zipCharges: 2, zipWait: 0.85,
   boltCost: 25, boltRange: 450,
@@ -86,6 +86,7 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     tickN: 0, nearCheck: 0, nearEmit: 0, lastFlat: 0, lastHeading: 0, groundY: -Infinity,
     wasGrounded: false, lastAir: 0, losTick: 0, hover: false, castT: 0,
     boostWas: false, diveWas: false, flyWas: false, glideWas: false,
+    failStart: -1, failEmit: -9, groundAhead: -Infinity,
   }
   player.checkpoint.set(START.x, START.y, START.z)
   player.checkpointYaw = START.yaw
@@ -137,8 +138,27 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     else if (steer < 0.5 && flat >= 3) {
       course.set(player.vel.x / flat, 0, player.vel.z / flat).lerp(heading, 0.28).normalize()
     } else course.copy(heading)
-    const best = tether.pick(c, player.vel, course, player.lookPitch, { power, lastHand: player.hand })
-    if (!best) return false
+    const opts = { power, lastHand: player.hand }
+    let best = tether.pick(c, player.vel, course, player.lookPitch, opts)
+    if (!best && flat < 8) { // (the ground grip adds a 6 m/s hop to the probe)
+      // boxed in (wall or alcove): nothing ahead is reachable, so try the camera's way, then behind and the sides
+      const yaw = player.lookYaw
+      for (let k = 0; k < 4 && !best; k++) {
+        const a = yaw + (k === 0 ? 0 : k === 1 ? Math.PI : k === 2 ? 1.57 : -1.57)
+        course.set(-Math.sin(a), 0, -Math.cos(a))
+        best = tether.pick(c, player.vel, course, player.lookPitch, opts)
+      }
+    }
+    if (!best) {
+      // a cast that keeps failing says so after 0.3 s (fx/audio listen for 'castFail')
+      if (st.failStart < 0) st.failStart = st.time
+      else if (st.time - st.failStart > 0.3 && st.time - st.failEmit > 0.9) {
+        st.failEmit = st.time
+        events.emit('castFail', { pos: player.pos.clone() })
+      }
+      return false
+    }
+    st.failStart = -1
     attach(best.p, best.n, best.across)
     return true
   }
@@ -353,7 +373,7 @@ export function createPhysics({ collision, anchors, input, getAim }) {
 
     // swing cast: hold to keep trying; a hold after an automatic release chains recasts
     if (st.autoRecast > 0) st.autoRecast -= dt
-    if (!swingHeld) st.autoRecast = -1
+    if (!swingHeld) { st.autoRecast = -1; st.failStart = -1 }
     if (mode !== 'swing' && mode !== 'zip' && mode !== 'slam' && swingHeld && st.recast <= 0 && st.retry <= 0 && !diveHeld && st.autoRecast <= 0) {
       if (player.grounded || st.grace > 0) {
         // grip jump from the ground straight into a swing
@@ -526,6 +546,11 @@ export function createPhysics({ collision, anchors, input, getAim }) {
       const gy = collision.groundBelow(_a, 2500)
       st.groundY = gy
       player.altitude = isFinite(gy) ? player.pos.y - gy : Infinity
+      st.groundAhead = gy
+      if (sw.active) {
+        _a.set(player.pos.x + player.vel.x * 0.6, player.pos.y + 0.5, player.pos.z + player.vel.z * 0.6)
+        st.groundAhead = Math.max(gy, collision.groundBelow(_a, 300))
+      }
     }
     if (st.tickN % 6 === 0) updatePreviews()
   }
@@ -540,6 +565,8 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     const ok = tryAttach(power)
     player.pos.y = saveY
     if (!ok) { player.vel.copy(vSave); return false }
+    sw.length = chest().distanceTo(sw.anchor) // true rope length, the pop comes from vel.y below
+    player.ropeLength = sw.length
     player.vel.y = 16
     player.grounded = false
     st.grace = 0
@@ -621,9 +648,11 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     // floor proximity: the bottom of the arc vs the ground below
     const groundY = isFinite(st.groundY) ? st.groundY : -1e9
     const clearance = player.pos.y - groundY
+    // the arc bottom is judged against the highest ground under the path ~0.6 s ahead, not just under the feet
+    const pathY = Math.max(groundY, st.groundAhead)
     swIn.clearance = clearance
     const bottom = sw.anchor.y - sw.length - CHEST
-    swIn.low = 1 - smoothstep(4.6, 12, bottom - groundY)
+    swIn.low = 1 - smoothstep(4.6, 12, bottom - pathY)
     swIn.urgency = v.y < -1 ? 1 - smoothstep(0.25, 1.2, clearance / -v.y) : 0
     // hazard: an obstacle along the path within ~0.45 s
     const speed = v.length()
@@ -662,11 +691,14 @@ export function createPhysics({ collision, anchors, input, getAim }) {
       dir.lerp(_fwd3, t).normalize()
     }
     const boost = boostHeld && !player.stormLocked
-    const thrust = brake ? 0 : boost ? TUNE.boostThrust : TUNE.flyThrust
+    // no stick and no boost: let go of the throttle and settle into a hover (cheap storm drain)
+    const hoverNow = steer < 0.05 && !boost && player.modeTime > 0.45
+    const thrust = brake || hoverNow ? 0 : boost ? TUNE.boostThrust : TUNE.flyThrust
     const term = boost ? TUNE.boostTerm : TUNE.flyTerm
     const drag = (thrust > 0 ? thrust : TUNE.flyThrust) / (term * term) * speed * speed
     speed += (thrust - drag - G * TUNE.flyGravity * dir.y) * dt
     if (brake) speed -= 40 * dt
+    else if (hoverNow) speed -= 32 * dt
     speed = clamp(speed, 0, 125)
     v.copy(dir).multiplyScalar(speed)
     // hover: settle and bob gently when slow
@@ -679,20 +711,23 @@ export function createPhysics({ collision, anchors, input, getAim }) {
 
   function glideMove(dt) {
     const v = player.vel
-    camForward(_fwd3)
-    _fwd3.y = clamp(_fwd3.y, -0.95, -0.08)
-    _fwd3.normalize()
+    // look direction pitched down by the glide angle: a level look sinks ~4 m/s at ~28 m/s,
+    // looking down trades height for speed, looking up trades speed for height (no free climb)
+    const p = clamp(player.lookPitch - 0.15, -1.3, 0.8)
+    _fwd3.set(-Math.sin(player.lookYaw) * Math.cos(p), Math.sin(p), -Math.cos(player.lookYaw) * Math.cos(p))
     let speed = v.length()
+    // near stall the climb fades out so speed cannot run out
+    if (_fwd3.y > -0.15) _fwd3.y = -0.15 + (_fwd3.y + 0.15) * smoothstep(16, 24, speed)
+    _fwd3.normalize()
     const dir = speed > 0.5 ? _v.copy(v).divideScalar(speed) : _v.copy(_fwd3)
     const wmax = Math.min(1.8, 60 / Math.max(speed, 1))
     const ang = dir.angleTo(_fwd3)
     if (ang > 1e-4) dir.lerp(_fwd3, Math.min(1, (wmax * dt) / ang)).normalize()
-    // glide polar: shallow slopes settle near 24 m/s, steep ones trade height for speed
+    // glide polar: the slope sets the speed (sin 0.15 -> ~28 m/s, steeper dives go faster)
     const pull = -G * 0.6 * dir.y
-    const drag = (G * 0.6 * 0.2) / (24 * 24) * speed * speed
-    speed = clamp(speed + (pull - drag) * dt, 0, 110)
+    const drag = 0.00268 * speed * speed
+    speed = clamp(speed + (pull - drag) * dt, 14, 110)
     v.copy(dir).multiplyScalar(speed)
-    v.y -= 2.2 // constant sink
     st.follow.active = false
     // recovered enough storm: back to flight if still holding jump
     if (!player.stormLocked && input.down('jump')) setMode('fly')
@@ -886,6 +921,13 @@ export function createPhysics({ collision, anchors, input, getAim }) {
       if (v.y < 0) v.y = 0
       if (landing || player.mode !== 'ground' && player.mode !== 'slam') land(-Math.min(preVy, 0), preSpeed)
     }
+    // a hard airborne hit on a wall turns part of the lost speed into a scramble up the face: Thor
+    // keeps moving up and over (or up the rope) instead of dying flat against the stone
+    const m = player.mode
+    if (hitWall > 12 && !player.grounded && (m === 'swing' || m === 'air' || m === 'glide' || m === 'fly')) {
+      const kick = Math.min(26, (hitWall - 8) * 0.6)
+      v.y = Math.min(32, Math.max(v.y, 0) + kick)
+    }
     if (hitWall > 30) {
       events.emit('shake', { amount: Math.min(0.6, hitWall / 90), duration: 0.25 })
       events.emit('bonk', { pos: player.pos.clone(), speed: hitWall })
@@ -901,8 +943,7 @@ export function createPhysics({ collision, anchors, input, getAim }) {
       st.slamTime = 0.34
       setMode('slam')
       api.addStorm(10, 'slam')
-      events.emit('slam', { pos: player.pos.clone(), power })
-      events.emit('shake', { amount: 0.5 + power * 0.5, duration: 0.45 })
+      events.emit('slam', { pos: player.pos.clone(), power }) // fx.js adds the power-scaled shake
       player.landImpact = 1
       return
     }

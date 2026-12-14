@@ -103,11 +103,23 @@ void main() {
   // dark thundercloud palette: slate-violet, warmer toward the lit rim
   float core = exp(-rr * rr * 5.0);
   vec3 dark = mix(vec3(0.045, 0.042, 0.075), vec3(0.012, 0.012, 0.03), core);
+  // seen from below (the common view from the city) it must read as a lit storm body, not a black lid:
+  // lift it toward the sky's ambient tone to cut the contrast against the dusk sky
+  if (uSgn < 0.0) dark = mix(dark, vec3(0.07, 0.062, 0.11) * (1.0 - 0.75 * uNight) + uSkyAmbient * 0.12, 0.46 - 0.34 * core);
   vec3 lightCol = uSunColor * 0.07 * wrap * wrap * (1.0 - occ) * (uSgn > 0.0 ? 1.0 : 0.4);
   vec3 col = dark * (0.6 + 1.1 * hFrac) + lightCol * vec3(0.9, 0.8, 0.85) * (1.0 - 0.6 * core);
   float fres = pow(1.0 - abs(nl.y * uSgn), 2.0);
   col += uSunColor * 0.045 * fres * (1.0 - occ) * max(dot(normalize(vec3(rd.x, 0.0, rd.z)), vec3(L.x, 0.0, L.z)), 0.0);
   col += uSkyAmbient * 0.05 * (0.3 + hFrac);
+  // sun-side rim: the low sun (or moon) catches the swirl's outer edge and gives the funnel a shape
+  vec2 rdir = (hp.xz - uC.xz) / max(length(hp.xz - uC.xz), 1.0);
+  float sunSide = max(dot(rdir, Lh), 0.0);
+  col += uSunColor * vec3(1.0, 0.75, 0.55) * 0.22 * pow(rr, 2.5) * (0.25 + sunSide * sunSide) * (0.4 + 0.6 * wrap) * (uSgn < 0.0 ? 1.0 : 0.35);
+  // from below, the spiral arms must read as a turning storm, not a flat lid: shade the bands between them
+  if (uSgn < 0.0) {
+    float arms = 0.5 + 0.5 * sin(atan(rdir.y, rdir.x) * 3.0 + 7.0 * log(rr + 0.12) - uTime * 0.35);
+    col *= mix(0.62, 1.12, arms * smoothstep(0.08, 0.35, rr));
+  }
 
   // internal lightning: flashes at random places inside the lens, plus branching veins in the core
   float glow = 0.0, veinPulse = 0.0;
@@ -123,12 +135,12 @@ void main() {
   float idle = 0.12 + 0.12 * sin(uTime * 7.0 + hash12(floor(hp.xz * 0.01)) * 30.0);
   vec3 bolt = vec3(0.62, 0.76, 1.0);
   col += bolt * glow * 2.6 * (0.5 + 0.5 * (1.0 - hFrac));
-  col += bolt * veins * (veinPulse * 2.2 + core * idle * 0.6);
+  col += bolt * veins * (veinPulse * 2.2 + core * idle * (uSgn < 0.0 ? 0.12 : 0.6)); // underside veins only really show on a strike
   col += bolt * 0.1 * veinPulse * (0.3 + core);
   col += vec3(0.5, 0.65, 1.0) * uFlash * 0.1;
 
   col = atmosphere(col, wpos, cameraPosition);
-  float alpha = smoothstep(0.0, 26.0, hp.y) * (1.0 - smoothstep(0.82, 1.0, rr));
+  float alpha = smoothstep(0.0, 26.0, hp.y) * (1.0 - smoothstep(0.72, 1.0, rr));
   gl_FragColor = vec4(col, alpha);
 }`
 

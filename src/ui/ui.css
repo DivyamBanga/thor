@@ -243,6 +243,7 @@ kbd.key, .key {
 
 /* ------------------------------------------------------------------ map */
 .map-panel { width: min(94vw, 118em); height: min(88vh, 72em); padding: 1.3em 1.6em 1.1em; }
+.map-btns { display: flex; gap: 0.6em; }
 .map-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8em; flex: none; }
 .map-title { display: flex; align-items: baseline; gap: 1em; }
 .mt-main { font: 700 1.7em var(--font-title); letter-spacing: 0.3em; color: var(--gold-hi); text-shadow: 0 0.06em 0 #5a3d14; }
@@ -337,6 +338,8 @@ kbd.key, .key {
 .storm-crack svg { width: 100%; height: 100%; }
 .storm.full .storm-fill { background: linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0) 40%), linear-gradient(90deg, #2d78c6 0%, #7cc8ff 45%, #e0f6ff 90%, #fff 100%); animation: fullPulse 0.7s ease-in-out infinite alternate; }
 @keyframes fullPulse { from { box-shadow: 0 0 1em rgba(143, 211, 255, 0.6), inset -0.2em 0 0.4em #fff; } to { box-shadow: 0 0 2.1em rgba(190, 235, 255, 1), inset -0.2em 0 0.5em #fff; } }
+.storm-track.denied { animation: stormDeny 0.45s !important; }
+@keyframes stormDeny { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-0.4em); border-color: #ff5a4a; box-shadow: 0 0 1.2em rgba(255, 70, 50, 0.7), inset 0 0.15em 0.4em rgba(0, 0, 0, 0.8); } 45% { transform: translateX(0.4em); } 70% { transform: translateX(-0.25em); border-color: #ff5a4a; } }
 .storm.low .storm-track { border-color: #ff9a62; animation: lowFlash 0.55s ease-in-out infinite alternate; }
 .storm.low .storm-fill { background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 40%), linear-gradient(90deg, #a2260f, #ff6a2a 60%, #ffb36a); box-shadow: 0 0 1.1em rgba(255, 110, 50, 0.8), inset -0.2em 0 0.4em rgba(255, 220, 160, 0.8); }
 .storm.low .storm-val { color: #ff9a62; }
@@ -414,6 +417,7 @@ kbd.key, .key {
 .is-touch .saga { bottom: auto; top: 6em; left: 2em; }
 .is-touch .storm { bottom: 1.6em; width: min(30em, 34vw); }
 .is-touch .hint { bottom: 6em; }
+.is-touch .nav-hint { display: none; }
 .is-touch .toasts { top: 6.5em; }
 
 .fps { position: absolute; left: 0.9em; top: 0.7em; display: none; font: 700 0.8em ui-monospace, Consolas, monospace; color: #b8f0c4; text-shadow: 0 1px 2px #000; letter-spacing: 0.05em; }
@@ -422,8 +426,12 @@ kbd.key, .key {
 .reduce-motion .panel::after, .reduce-motion .wordmark::after, .reduce-motion .title-runes, .reduce-motion .begin, .reduce-motion .ret-spin { animation: none !important; }
 .reduce-motion .cd-num.pop, .reduce-motion .saga-pop { animation-duration: 0.01s !important; }
 
+/* positioned content (runestones) that overflows on short screens must never cover the footer buttons */
+.p-foot { position: relative; z-index: 2; }
+
 @media (max-height: 460px) {
   .panel { padding: 1.2em 1.8em 1em; }
+  .j-stones { min-height: 0; overflow-y: auto; padding: 0.25em; }
   .wordmark { font-size: 8em; }
   .verse { display: none; }
   .title-bolt { display: none; }

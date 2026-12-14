@@ -141,32 +141,51 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   `swingPhase`, `release`, `casting`, `castTarget`, `flying`, `boosting`, `diving`, `gliding`, `flyBlend`,
   `bank`, `zipTarget`, `storm`/`stormMax`/`stormLocked`, `flow`, `slamCharge`, `hammerOut`, `hammerPos`,
   `airTime`, `landImpact`, `frozen`.
-- `src/game/state.js` → `game`: `screen`, `trial`, `trials`, `collect`, `saga`, `markers`, `objective`, `hudVisible`.
+- `src/game/state.js` → `game`: `screen` (`'title'|'play'|'pause'|'map'|'results'`; the player is frozen
+  and the pointer released on every screen but `play`), `trial`, `trials`, `collect`, `saga`, `markers`,
+  `objective`, `hudVisible`, `actions` (start, resume, pause, respawn, openMap, setTime, setSetting,
+  startTrial, quitTrial, quitToTitle, resetProgress).
+- `src/core/input.js` → `input.menuMode` is set by game.js whenever the screen is not `play`: the D-pad then
+  navigates menus instead of acting as time of day / respawn.
 - `src/core/events.js` → `events.on(name, fn)` / `events.emit(name, data)`. Gameplay events:
 
   | event | data | emitted by |
   |---|---|---|
   | `cast` | `{ from, to }` hammer thrown toward an anchor | physics |
+  | `castFail` | `{ pos }` swing held for 0.3 s with nothing hookable (audio clicks) | physics |
   | `attach` | `{ anchor, normal, hand, speed }` | physics |
-  | `release` | `{ quality 0..1, grade, speed, vel }` | physics |
+  | `release` | `{ quality 0..1, grade, speed, vel, manual }` | physics |
   | `perfect` | `{ speed }` (a perfect release) | physics |
-  | `jump` | `{ pos }` | physics |
+  | `jump` | `{ pos, blast?, slam?, grip? }`; no flag = ground jump (dust); `blast` bolt leap, `slam` slam jump, `grip` wall hop | physics |
   | `land` | `{ pos, speed, hard }` | physics |
   | `slam` | `{ pos, power 0..1 }` ground pound after a dive | physics |
-  | `flyStart` / `flyStop` / `boostStart` / `boostStop` / `diveStart` / `diveStop` / `glideStart` | `{ pos }` | physics |
-  | `zip` | `{ from, to }` hammer yank | physics |
+  | `bonk` | `{ pos, speed }` wall impact above 30 m/s (airborne hits also scramble Thor up the wall) | physics |
+  | `flyStart` / `flyStop` / `boostStop` / `diveStart` / `diveStop` / `glideStart` | `{ pos }` | physics |
+  | `boostStart` | `{ pos, speed }` | physics |
+  | `zip` | `{ from, to, point }` hammer yank | physics |
+  | `zipArrive` | `{ pos }` yank finished | physics |
   | `bolt` | `{ from, to, hit, normal }` lightning strike (F) | physics |
+  | `boltFail` | `{}` F pressed with too little storm | physics |
   | `nearMiss` | `{ pos, dist, speed }` skimming a surface fast | physics |
-  | `stormEmpty` / `stormRestored` / `stormFull` | `{}` | physics |
-  | `shake` | `{ amount 0..1, duration }` camera shake request | anyone |
-  | `respawn` | `{ pos }` | game |
-  | `ring` | `{ index, total, split, pos }` | objectives |
-  | `trialStart` / `trialFinish` | `{ id, name, time, medal, best, newBest }` | objectives |
-  | `apple` / `rune` / `beacon` | `{ id, count, total, title?, verse? }` | objectives |
-  | `saga` | `{ name, points, combo, multiplier }` trick scored | objectives |
+  | `stormEmpty` | `{}` | physics |
+  | `stormRestored` / `stormFull` | `{ reason }` | player api |
+  | `shake` | `{ amount 0..1, duration }` camera shake request; one emitter per event (slam: fx, power-scaled) | anyone |
+  | `respawn` | `{ pos }` | physics |
+  | `ring` | `{ index, total, split, delta, pos }` | trials |
+  | `trialCountdown` | `{ n, id }` 3, 2, 1, 0 (0 coincides with `trialStart`) | trials |
+  | `trialStart` / `trialFinish` | `{ id, name, time, medal, best, newBest }` | trials |
+  | `apple` | `{ id, count, total, pos }` | collectibles |
+  | `rune` | `{ id, count, total, title, verse, lines, pos }` | collectibles |
+  | `beacon` | `{ id, count, total, by, pos }` | collectibles |
+  | `saga` | `{ name, points, combo, multiplier }` trick scored | saga |
   | `toast` | `{ title, text, kind }` UI message | anyone |
-  | `screen` | `{ screen }` menu screen changed | ui |
+  | `time` | `{ name }` time of day changed | game |
+  | `screen` | `{ screen }` menu screen changed (game and ui both emit) | game, ui |
+  | `uiClick` / `uiHover` | none | ui |
   | `device` | `'kbm'|'pad'|'touch'` | input |
+  | `input` / `key` | action name / key code | input |
+  | `lock` / `unlock` / `lockerror` | none, pointer lock state | input |
+  | `stick` | `{ active, ox, oy, x, y }` touch stick | input |
 
 - Input: `src/core/input.js` (`Input`): `down(action)`, `take(action)` (latched press),
   `move {x, y}`, `consumeLook(dt)`, `bindTouchButton(el, action)`, `device`. Actions: `swing jump dive
@@ -183,7 +202,10 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   twice). Releasing at the right point in the arc gives a graded release (perfect/great/good) with a
   speed bonus and storm charge.
 - **Fly** (hold Space in the air): powered flight drains the **storm meter**; Shift boosts (faster
-  drain). Lightning (F) costs 25. Empty meter → glide only, until it recovers to 15%.
+  drain). Stop steering and Thor settles into a cheap hover. Lightning (F) costs 25. Empty meter →
+  glide only, until it recovers to 15%. A level glide sinks gently at ~30 m/s; it never climbs for free.
+- **Walls**: a hard airborne hit (swing, air, glide, fly) turns part of the lost speed into a scramble
+  up the face, so a crash costs momentum but never leaves Thor dead against the stone.
 - **Recharge** by playing well: perfect releases (+14, great +8, good +3), swinging (+2..6/s with speed),
   resting on the ground (+7/s after a beat), skimming close to surfaces at speed (+6..12/s), fast dives
   (+5/s), the charged cloud sea (+22/s), storm clouds, rune rings, golden apples, slams (+10).

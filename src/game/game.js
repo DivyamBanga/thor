@@ -99,7 +99,20 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     setTimeout(lockHint, 700)
   }
   A.pause = () => { if (game.screen === 'play') { setScreen('pause'); input.exitLock() } }
-  A.respawn = () => { physics.respawn(); rig.snap(); A.resume() }
+  // the rig owns yaw/pitch (it overwrites player.lookYaw each frame), so teleports must aim it explicitly
+  function faceCheckpoint() {
+    rig.yaw = player.checkpointYaw
+    rig.pitch = START.pitch
+    rig.yawRest = rig.pitchRest = 0
+    player.lookYaw = rig.yaw
+    player.lookPitch = rig.pitch
+    rig.snap()
+  }
+  A.respawn = () => { physics.respawn(); A.resume() } // physics emits 'respawn', which aims and snaps the camera
+  let mapFrom = 'play'
+  A.openMap = () => { if (game.screen === 'play' || game.screen === 'pause') { mapFrom = game.screen; setScreen('map'); input.exitLock() } }
+  // closing goes back where the map was opened from (pause menu or straight to flying)
+  A.closeMap = () => { if (game.screen !== 'map') return; if (mapFrom === 'pause') setScreen('pause'); else A.resume() }
   A.setTime = (name) => setTime(name)
   A.setSetting = (key, value) => {
     S[key] = value
@@ -110,9 +123,12 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     if (key === 'reduceMotion') rig.reduceMotion = value
     if (key === 'quality') store.set('quality', value)
   }
-  A.startTrial = (id) => { if (objectives) safe(objectives, 'startTrial')(id); rig.snap(); A.resume() }
-  A.quitTrial = () => { if (objectives) safe(objectives, 'quitTrial')() }
-  A.quitToTitle = () => { input.exitLock(); player.frozen = true; setScreen('title') }
+  A.startTrial = (id) => { if (objectives) safe(objectives, 'startTrial')(id); faceCheckpoint(); A.resume() }
+  A.quitTrial = () => {
+    if (objectives) safe(objectives, 'quitTrial')()
+    if (game.screen === 'results') A.resume() // Exit on the results screen goes back to flying
+  }
+  A.quitToTitle = () => { A.quitTrial(); input.exitLock(); player.frozen = true; setScreen('title') }
   A.resetProgress = () => { if (objectives) safe(objectives, 'resetProgress')() }
 
   // pointer lock lost while playing = pause (Esc)
@@ -127,7 +143,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   }
   events.on('lockerror', lockHint)
 
-  events.on('respawn', () => { fade = 1; fadeTarget = 0; rig.snap() })
+  events.on('respawn', () => { fade = 1; fadeTarget = 0; faceCheckpoint() })
 
   // ---------- title camera
   let titleBlend = 1 // 1 = title camera fully, 0 = gameplay camera
@@ -147,6 +163,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   let acc = 0
   let time = 0
   let last = performance.now()
+  let resultsT = 0
   setScreen('title')
   player.frozen = true
 
@@ -158,6 +175,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     time += dt
     game.time = time
     R.govern(dtMs)
+    input.menuMode = game.screen !== 'play' // D-pad: menu navigation outside play, time/respawn during it
     input.update()
 
     // global toggles
@@ -168,10 +186,20 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       setTime(order[(order.indexOf(game.timeOfDay) + 1) % order.length])
     }
     if (input.take('pause')) {
+      const sub = ui && ui.state.sub
       if (game.screen === 'play') A.pause()
+      else if (game.screen === 'map') A.closeMap()
+      else if (game.screen === 'results' || sub) ui.goBack() // Esc steps back one level; only the top-level pause menu resumes
       else if (game.screen === 'pause') A.resume()
     }
-    if (input.take('map')) setScreen(game.screen === 'map' ? 'play' : game.screen === 'play' ? 'map' : game.screen)
+    if (input.take('map')) { if (game.screen === 'map') A.closeMap(); else A.openMap() }
+
+    // a finished trial hands over to a real results screen: sim frozen, pointer released
+    const tr = game.trial
+    if (game.screen === 'play' && tr && tr.state === 'finished') {
+      resultsT += dt
+      if (resultsT > 1.5) { resultsT = 0; setScreen('results'); player.frozen = true; input.exitLock() }
+    } else resultsT = 0
 
     const playing = game.screen === 'play' // the map, menus and title pause the simulation
     if (playing) {
@@ -206,8 +234,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
       camera.updateMatrixWorld()
     }
 
-    // storm power for runes / hammer glow
-    U.uStormPower.value = player.storm / player.stormMax
+    // uStormPower is written by thor.js (smoothed)
     U.uTime.value = time
 
     safe(thor, 'update')(dt, time, camera)

@@ -29,14 +29,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     outputColor = (uShock.w > 0.001) ? texture2D(inputBuffer, suv) : inputColor;
     return;
   }
-  float edge = smoothstep(0.12, 0.85, r);
+  // squared falloff keeps the centre sharp; strengths are ~30% below the old values
+  float edge = smoothstep(0.28, 1.0, r);
+  edge *= edge;
   float strength = uSpeed * edge;
-  float ca = uCA * (0.35 + edge);
+  float ca = uCA * 0.7 * (0.15 + edge);
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   for (int i = 0; i < 9; i++) {
     float t = float(i) / 8.0;
-    float s = 1.0 - strength * 0.1 * t;
+    float s = 1.0 - strength * 0.07 * t;
     float w = 1.0 - t * 0.55;
     acc.r += texture2D(inputBuffer, uCenter + d * (s + ca)).r * w;
     acc.g += texture2D(inputBuffer, uCenter + d * s).g * w;

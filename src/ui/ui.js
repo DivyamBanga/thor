@@ -41,7 +41,9 @@ export function createUI({ input, ctx, camera, renderer, R }) {
   ui.screensEl = screensEl
   const menus = createMenus(ui)
   const map = createMap(ui)
-  ui.S.map = { name: 'map', el: map.el, items: [{ el: map.zoomBtn, activate: map.toggleZoom }], focus: -1, cols: 1, hints: [], back: () => { ui.state.mapOpen = false; if (game.screen === 'map') game.actions.resume() } }
+  const closeMap = () => { ui.state.mapOpen = false; if (game.screen === 'map') game.actions.closeMap() }
+  ui.S.map = { name: 'map', el: map.el, items: [{ el: map.zoomBtn, activate: map.toggleZoom }, { el: map.closeBtn, activate: closeMap }], focus: -1, cols: 1, hints: [], back: closeMap }
+  map.closeBtn.addEventListener('click', () => { ui.click(); closeMap() })
   const toasts = createToasts(ui)
   const touch = createTouch(ui)
 
@@ -69,17 +71,13 @@ export function createUI({ input, ctx, camera, renderer, R }) {
 
   // ---- resolve which screen to show
   let lastGameScreen = ''
-  let finishAt = -1
   function target(time) {
     const s = game.screen
     if (s !== lastGameScreen) { if (lastGameScreen) ui.state.sub = null; lastGameScreen = s; if (s !== 'play') ui.state.mapOpen = false }
-    const tr = game.trial
-    if (tr && tr.state === 'finished') { if (finishAt < 0) finishAt = time } else finishAt = -1
     if (s === 'boot') return null
     if (s === 'title' || s === 'pause') return ui.state.sub || s
     if (s === 'map' || s === 'journal' || s === 'settings' || s === 'results') return s
     if (ui.state.mapOpen) return 'map'
-    if (finishAt >= 0 && time - finishAt > 1.5) return 'results'
     return null
   }
 
@@ -88,6 +86,7 @@ export function createUI({ input, ctx, camera, renderer, R }) {
   let reduce = null
   return {
     state: ui.state,
+    goBack: () => ui.goBack(),
     update(dt, time) {
       dt = Math.max(0, Math.min(dt, 0.1))
       if (input.device !== ui.device) setDevice(input.device)

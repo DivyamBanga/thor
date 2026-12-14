@@ -119,8 +119,9 @@ async function hlidskjalf(ctx, B) {
   const { anchors, pois } = ctx
   const X = L.x, Z = L.z, y0 = L.pad, TOP = y0 + L.height
   const V = ctx.layout.VIEWS
-  V.hlidskjalfTop = [[X + 3, TOP + 2.8, Z + 9], [X + 140, TOP - 70, Z - 190]]
+  { const ca = Math.cos(START.prow), sa = Math.sin(START.prow); V.hlidskjalfTop = [[X - ca * 7, TOP + 6, Z - sa * 7], [X + ca * 140, TOP - 80, Z + sa * 140]] } // over the crown, out along the prow
   V.hlidskjalfThrone = [[X + 4, TOP + 3.0, Z + 8], [X - 9, TOP + 3.5, Z - 6]]
+  { const ca = Math.cos(START.prow), sa = Math.sin(START.prow); V.hlidskjalfGate = [[X + ca * 34 - sa * 7, TOP + 7, Z + sa * 34 + ca * 7], [X + ca * 21, TOP + 8, Z + sa * 21]] }
   V.hlidskjalfFar = [[X + 420, y0 + 230, Z + 520], [X, y0 + 190, Z]]
   V.hlidskjalfMid = [[X + 150, y0 + 130, Z + 190], [X, y0 + 190, Z]]
 
@@ -276,50 +277,103 @@ async function hlidskjalf(ctx, B) {
   // low parapet, open where the prow leaves the crown
   for (let k = 0; k < 32; k++) {
     const a = ((k + 0.5) / 32) * TAU
-    if (Math.abs(Math.atan2(Math.sin(a - START.prow), Math.cos(a - START.prow))) < 0.2) continue
+    if (Math.abs(Math.atan2(Math.sin(a - START.prow), Math.cos(a - START.prow))) < 0.58) continue
     B.boxYaw(X + Math.cos(a) * 13.2, TOP + 0.6, Z + Math.sin(a) * 13.2, 0.7, 1.2, 2.7, -a, st(C.stone2, KIND.STONE, { jitter: 0.04 }))
     B.boxYaw(X + Math.cos(a) * 13.2, TOP + 1.3, Z + Math.sin(a) * 13.2, 0.95, 0.25, 2.8, -a, gold)
   }
   // the prow: a gilded stone tongue over the drop, the player's first look at Asgard
   {
     const a = START.prow, ca = Math.cos(a), sa = Math.sin(a)
-    const at = (r) => [X + ca * r, Z + sa * r]
+    const at = (r, s = 0) => [X + ca * r - sa * s, Z + sa * r + ca * s]
     const deck = st('#dccaa6', KIND.STONE, { jitter: 0.03 })
+    const inlay = st('#d4aa58', KIND.GOLD, NO)
+    const slab = st('#8c7f93', KIND.STONE, NO)
+    const glyph = st('#ffd98a', KIND.RUNE, { glow: 0.55, collide: false })
+    const W = 6.2
     let [px, pz] = at(17.4)
-    B.boxYaw(px, TOP - 0.8, pz, 9.8, 1.6, 5.0, -a, deck)
-    B.boxYaw(px, TOP - 0.02, pz, 9.0, 0.03, 1.1, -a, st('#d4aa58', KIND.PAINT, NO))
+    B.boxYaw(px, TOP - 0.8, pz, 10.8, 1.6, W, -a, deck)
+    // inlaid panel with a gold frame, a rune-ticked spine and a sun medallion at the tip
+    ;[px, pz] = at(17.6)
+    B.boxYaw(px, TOP + 0.01, pz, 9.0, 0.03, 4.2, -a, slab)
+    for (const s of [-2.1, 2.1]) { const [ex, ez] = at(17.6, s); B.boxYaw(ex, TOP + 0.03, ez, 9.0, 0.03, 0.2, -a, inlay) }
+    for (const r of [13.1, 22.1]) { const [ex, ez] = at(r); B.boxYaw(ex, TOP + 0.03, ez, 0.2, 0.03, 4.2, -a, inlay) }
+    for (const s of [-1.05, 1.05]) { const [ex, ez] = at(17.6, s); B.boxYaw(ex, TOP + 0.04, ez, 8.6, 0.03, 0.1, -a, glyph) }
+    for (let i = 0; i < 7; i++) {
+      const r = 14.2 + i * 1.15
+      for (const s of [-1.6, 1.6]) {
+        const [ex, ez] = at(r, s)
+        B.boxYaw(ex, TOP + 0.05, ez, 0.75, 0.03, 0.09, -a, glyph)
+        const [bx, bz] = at(r + (i % 2 ? 0.15 : -0.15), s)
+        B.boxYaw(bx, TOP + 0.05, bz, 0.42, 0.03, 0.08, -a + (i % 2 ? 0.8 : -0.8), glyph)
+      }
+    }
+    ;[px, pz] = at(19.6)
+    B.cylinder(px, TOP + 0.02, pz, 1.5, 1.5, 0.04, 16, inlay, { capTop: true })
+    B.cylinder(px, TOP + 0.05, pz, 1.2, 1.2, 0.04, 16, slab, { capTop: true })
+    B.cylinder(px, TOP + 0.08, pz, 0.7, 0.7, 0.04, 12, glyph, { capTop: true })
+    for (let k = 0; k < 8; k++) B.boxYaw(px + Math.cos(k * Math.PI / 4) * 1.35, TOP + 0.08, pz + Math.sin(k * Math.PI / 4) * 1.35, 0.5, 0.04, 0.14, -k * Math.PI / 4, inlay)
+    // carved border: alternating gilded and stone dentils along both edges
     for (const side of [-1, 1]) {
-      const ex = px - sa * side * 2.55, ez = pz + ca * side * 2.55
-      B.boxYaw(ex, TOP - 0.15, ez, 10.0, 0.3, 0.22, -a, gold)
+      const [ex, ez] = at(17.4, side * (W / 2 - 0.12))
+      B.boxYaw(ex, TOP - 0.15, ez, 10.8, 0.3, 0.24, -a, gold)
+      for (let i = 0; i < 11; i++) {
+        const [dx, dz] = at(12.6 + i * 1.0, side * (W / 2 - 0.12))
+        B.boxYaw(dx, TOP - 0.55, dz, 0.5, 0.5, 0.3, -a, i % 2 ? gold : stone2)
+      }
     }
     // stepped corbels under the deck, shrinking toward the tip
     for (let k = 0; k < 3; k++) {
       const len = 8.4 - k * 2.6
       ;[px, pz] = at(12.6 + len / 2)
-      B.boxYaw(px, TOP - 2.1 - k * 1.2, pz, len, 1.2, 4.2 - k * 0.7, -a, st(C.stone2, KIND.STONE, { jitter: 0.04 }))
+      B.boxYaw(px, TOP - 2.1 - k * 1.2, pz, len, 1.2, 5.2 - k * 1.2, -a, st(C.stone2, KIND.STONE, { jitter: 0.04 }))
     }
-    ;[px, pz] = at(22.5)
-    B.boxYaw(px, TOP - 0.8, pz, 0.6, 1.7, 5.2, -a, gold)
-    // the Gate of the High Seat: two gilded posts and a rune-hung lintel, the first swing of the game
+    ;[px, pz] = at(22.7)
+    B.boxYaw(px, TOP - 0.8, pz, 0.6, 1.7, W + 0.2, -a, gold)
+    // braziers flank the tip, low so they frame the view instead of blocking it
+    for (const s of [-2.5, 2.5]) { const [bx, bz] = at(22.0, s); brazier(B, bx, TOP, bz, 0.5) }
+    // the Gate of the High Seat: slim carved posts, a rune-hung lintel, ravens on top; the first swing of the game
     const gx = X + ca * 21.4, gz = Z + sa * 21.4
     const lat = (s) => [gx - sa * s, gz + ca * s]
-    for (const s of [-2.15, 2.15]) {
+    const GS = 3.0, PH = 14.6
+    for (const s of [-GS, GS]) {
       const [qx, qz] = lat(s)
-      B.cylinder(qx, TOP, qz, 0.5, 0.5, 0.5, 8, gold, { capTop: true })
-      B.cylinder(qx, TOP + 0.5, qz, 0.36, 0.3, 15.2, 8, timber, { capTop: true })
-      for (const h of [4.5, 9.5]) B.cylinder(qx, TOP + h, qz, 0.42, 0.42, 0.35, 8, gold)
+      B.box(qx, TOP + 0.45, qz, 0.9, 0.9, 0.9, stone2)
+      B.box(qx, TOP + 1.05, qz, 1.1, 0.3, 1.1, gold)
+      B.cylinder(qx, TOP + 1.2, qz, 0.24, 0.17, PH - 1.2, 8, timber, { capTop: true })
+      // rune bands and gold collars up the shaft
+      for (let h = 3; h < PH - 1; h += 3) {
+        B.cylinder(qx, TOP + h, qz, 0.31, 0.31, 0.2, 8, gold)
+        B.cylinder(qx, TOP + h + 0.5, qz, 0.28, 0.28, 0.45, 8, runeBand)
+      }
+      // two interlaced strands of knotwork wound around the shaft
+      for (const ph of [0, Math.PI]) {
+        const pts = []
+        for (let i = 0; i <= 56; i++) {
+          const t = i / 56, an = t * 7 * Math.PI + ph
+          pts.push([qx + Math.cos(an) * 0.3, TOP + 2.2 + t * (PH - 3.8), qz + Math.sin(an) * 0.3])
+        }
+        B.tube(pts, 0.055, 4, gold)
+      }
+      B.cylinder(qx, TOP + PH - 0.25, qz, 0.5, 0.4, 0.5, 8, gold, { capTop: true })
+      raven(B, qx, TOP + PH + 0.25, qz, outYaw(a), 0.55, false)
     }
-    const arc = []
-    for (let i = 0; i <= 8; i++) {
-      const t = i / 8, s = -2.6 + 5.2 * t
-      const [qx, qz] = lat(s)
-      arc.push([qx, TOP + 15.4 + Math.sin(t * Math.PI) * 2.2, qz])
-    }
-    B.tube(arc, 0.34, 6, gold)
+    // crossbeam, hanging rune plate and the arch above it
     const [mx, mz] = lat(0)
-    B.boxYaw(mx, TOP + 14.4, mz, 0.12, 1.5, 3.2, -a, st('#e8b860', KIND.RUNE, { glow: 0.6, collide: false }))
+    B.boxYaw(mx, TOP + PH - 1.2, mz, 0.5, 0.5, GS * 2, -a, timber2)
+    B.boxYaw(mx, TOP + PH - 0.9, mz, 0.6, 0.18, GS * 2 + 0.4, -a, gold)
+    B.boxYaw(mx, TOP + PH - 2.8, mz, 0.16, 2.2, 2.2, -a, st('#e8b860', KIND.RUNE, { glow: 0.45, collide: false }))
+    B.boxYaw(mx, TOP + PH - 2.8, mz, 0.2, 2.5, 0.2, -a, gold)
+    B.boxYaw(mx, TOP + PH - 2.8, mz, 0.2, 0.2, 2.5, -a, gold)
+    const arc = []
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, s = -GS - 0.3 + (GS * 2 + 0.6) * t
+      const [qx, qz] = lat(s)
+      arc.push([qx, TOP + PH + 0.4 + Math.sin(t * Math.PI) * 3.0, qz])
+    }
+    B.tube(arc, 0.3, 6, gold)
+    B.tube(arc.map(([x, y, z]) => [x, y - 0.7, z]), 0.12, 5, runeBand)
     anchors.path(arc, 0.5)
-    dragonHead(B, X + ca * 22.9, TOP - 2.7, Z + sa * 22.9, outYaw(a), -0.1, 1.0, C.timber2, C.gold)
+    dragonHead(B, X + ca * 23.0, TOP - 2.7, Z + sa * 23.0, outYaw(a), -0.1, 1.0, C.timber2, C.gold)
   }
   // four gilded finial masts at the cardinal points with dragon heads and spear tips
   for (let k = 0; k < 4; k++) {

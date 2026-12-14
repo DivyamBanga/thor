@@ -60,7 +60,7 @@ export function knotUrl() {
 const GLYPHS = {
   kbm: {
     swing: ['LMB'], jump: ['Space'], boost: ['Shift'], dive: ['C'], bolt: ['F'], zip: ['Q', 'RMB'],
-    reset: ['R'], pause: ['Esc'], map: ['Tab'], mute: ['M'], hud: ['H'], time: ['N'], confirm: ['Enter'], back: ['Backspace'],
+    reset: ['R'], pause: ['Esc'], map: ['Tab'], mute: ['M'], hud: ['H'], time: ['N'], confirm: ['Enter'], back: ['Esc', 'Backspace'],
     move: ['W', 'A', 'S', 'D'], look: ['Mouse'], nav: ['Arrows'],
   },
   pad: {

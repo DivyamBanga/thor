@@ -155,6 +155,8 @@ export function createMenus(ui) {
     }
     mk('Resume', 'ᚦ', () => A().resume(), 'primary')
     mk('Respawn', 'ᚱ', () => { A().respawn(); A().resume() })
+    mk('Abandon trial', 'ᛉ', () => { A().quitTrial(); A().resume() })
+    mk('Map', 'ᛗ', () => A().openMap())
     mk('Trials', 'ᛏ', () => open('trials'))
     mk('Journal', 'ᚲ', () => open('journal'))
     mk('Settings', 'ᛜ', () => open('settings'))
@@ -164,6 +166,13 @@ export function createMenus(ui) {
     navHint(pause, pn)
     pause.el.append(pn)
     pause.back = () => A().resume()
+    // 'Abandon trial' only exists while a trial is running
+    const ab = pause.items[2]
+    pause.sync = () => {
+      const t = game.trial
+      const on = !!t && (t.state === 'countdown' || t.state === 'running')
+      if (ab.enabled !== on) { ab.enabled = on; ab.el.style.display = on ? '' : 'none' }
+    }
   }
 
   // ------------------------------------------------------------------ settings
@@ -292,7 +301,6 @@ export function createMenus(ui) {
     reset.addEventListener('click', (e) => { e.stopPropagation(); ui.click(); doReset() })
     const bk = h('button', 'btn small', 'Back')
     bk.type = 'button'
-    bk.addEventListener('click', () => { ui.click(); goBack() })
     foot.append(reset, navHint(settings, foot), bk)
     pn.append(foot)
     settings.el.append(pn)
@@ -318,7 +326,6 @@ export function createMenus(ui) {
     const foot = h('div', 'p-foot')
     const bk = h('button', 'btn small', 'Back')
     bk.type = 'button'
-    bk.addEventListener('click', () => { ui.click(); goBack() })
     foot.append(navHint(trials, foot), bk)
     pn.append(foot)
     trials.el.append(pn)
@@ -395,7 +402,6 @@ export function createMenus(ui) {
     const foot = h('div', 'p-foot')
     const bk = h('button', 'btn small', 'Back')
     bk.type = 'button'
-    bk.addEventListener('click', () => { ui.click(); goBack() })
     foot.append(navHint(journal, foot), bk)
     pn.append(foot)
     journal.el.append(pn)
@@ -467,7 +473,6 @@ export function createMenus(ui) {
     const foot = h('div', 'p-foot')
     const bk = h('button', 'btn small', 'Back')
     bk.type = 'button'
-    bk.addEventListener('click', () => { ui.click(); goBack() })
     foot.append(navHint(controls, foot), bk)
     pn.append(foot)
     controls.el.append(pn)
@@ -491,7 +496,6 @@ export function createMenus(ui) {
     const foot = h('div', 'p-foot')
     const bk = h('button', 'btn small', 'Back')
     bk.type = 'button'
-    bk.addEventListener('click', () => { ui.click(); goBack() })
     foot.append(navHint(credits, foot), bk)
     pn.append(foot)
     credits.el.append(pn)
@@ -511,6 +515,7 @@ export function createMenus(ui) {
     const exit = button('Exit', 'ᛉ', 'quiet')
     menu.append(retry, exit)
     pn.append(menu)
+    navHint(results, pn)
     results.el.append(pn)
     addItem(results, retry, { activate: () => { const t = game.trial; if (t) A().startTrial(t.id) } })
     addItem(results, exit, { activate: () => A().quitTrial() })
@@ -547,7 +552,10 @@ export function createMenus(ui) {
   }
 
   // ------------------------------------------------------------------ navigation
+  let backFrame = -1, frameNo = 0
   function goBack() {
+    if (backFrame === frameNo) return // one step back per frame, however many handlers fired
+    backFrame = frameNo
     const name = ui.current
     const s = S[name]
     if (!s) return
@@ -603,6 +611,7 @@ export function createMenus(ui) {
   return {
     // name: the screen to show (or null for gameplay). menuOn: whether nav input applies.
     update(dt, time, name) {
+      frameNo++
       if (name !== shownName) {
         const prev = S[shownName]
         if (prev) prev.el.classList.remove('show')

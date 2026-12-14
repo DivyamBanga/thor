@@ -18,9 +18,9 @@ export function detectTier(renderer) {
 }
 
 export const TIERS = {
-  high: { maxPixels: 3.0e6, minScale: 0.6, shadowSize: 2048, shadowEvery: 1, smaa: true, bloomLevels: 6, detail: 1, particles: 1, foliage: 1 },
-  medium: { maxPixels: 2.1e6, minScale: 0.55, shadowSize: 2048, shadowEvery: 2, smaa: true, bloomLevels: 5, detail: 0.85, particles: 0.7, foliage: 0.7 },
-  low: { maxPixels: 1.0e6, minScale: 0.5, shadowSize: 1024, shadowEvery: 3, smaa: false, bloomLevels: 4, detail: 0.5, particles: 0.4, foliage: 0.45 },
+  high: { maxPixels: 3.0e6, minScale: 0.6, shadowSize: 2048, shadowEvery: 1, smaa: true, bloomLevels: 6, detail: 1, particles: 1, foliage: 1, cloud: { march: 9, refine: 4, shadow: 4, norm: 3, bolt: 5 } },
+  medium: { maxPixels: 2.1e6, minScale: 0.55, shadowSize: 2048, shadowEvery: 2, smaa: true, bloomLevels: 5, detail: 0.85, particles: 0.7, foliage: 0.7, cloud: { march: 8, refine: 3, shadow: 4, norm: 3, bolt: 4 } },
+  low: { maxPixels: 1.0e6, minScale: 0.5, shadowSize: 1024, shadowEvery: 3, smaa: false, bloomLevels: 4, detail: 0.5, particles: 0.4, foliage: 0.45, cloud: { march: 6, refine: 2, shadow: 2, norm: 3, bolt: 3 } },
 }
 
 export function createRenderer(canvas) {
@@ -32,7 +32,9 @@ export function createRenderer(canvas) {
     depth: true,
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
-    reversedDepthBuffer: true, // with a float depth target: no z-fighting across a 5 km world
+    // with a float depth target: no z-fighting across a 5 km world. ?noreverse tests the path that
+    // browsers without EXT_clip_control (Safari) take
+    reversedDepthBuffer: !new URLSearchParams(location.search).has('noreverse'),
   })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.NoToneMapping

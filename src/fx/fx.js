@@ -768,7 +768,7 @@ export function createFX({ ctx, thor, post, camera }) {
       while (windAcc >= 1) {
         windAcc -= 1
         const d = rr(5, 30 + 22 * k)
-        const rad = rr(1.8, 6 + 12 * rnd() * rnd())
+        const rad = d * 0.3 + rr(1.2, 3 + 12 * rnd() * rnd()) // keeps the centre of the screen clear
         const a = rnd() * 6.2832, ca = Math.cos(a) * rad, sa = Math.sin(a) * rad
         const life = Math.min(0.75, (d - 2) / sp * 0.9)
         if (life < 0.08) continue
@@ -813,7 +813,7 @@ export function createFX({ ctx, thor, post, camera }) {
     if (player.mode === 'dive' || player.diving) {
       const c = clamp(player.slamCharge, 0, 1)
       thor.getChest(CH)
-      auraAcc += dt * (70 + 300 * c) * Q
+      auraAcc += dt * (45 + 200 * c) * Q
       if (auraAcc > 60) auraAcc = 60
       const inv = 1 / Math.max(sp, 1)
       const dx = player.vel.x * inv, dy = player.vel.y * inv, dz = player.vel.z * inv
@@ -830,9 +830,10 @@ export function createFX({ ctx, thor, post, camera }) {
         P(CH.x + ux * ca + wx * sa + dx * al, CH.y + wy * sa + dy * al, CH.z + uz * ca + wz * sa + dz * al,
           // nearly keeps pace with Thor so it reads as a sheath around him, not a column trailing through the view
           player.vel.x * 0.97, player.vel.y * 0.97, player.vel.z * 0.97, rr(0.12, 0.26), rr(0.03, 0.06), 0.015, 0, 1.0,
-          col[0], col[1], col[2], 2.4 + 2 * c, 0.05, 1, 1, 0, 0.004)
+          col[0], col[1], col[2], 1.6 + 1.8 * c, 0.05, 1, 1, 0, 0.004)
       }
-      blob(CH.x, CH.y, CH.z, 0.05, 0.8 + 0.8 * c, 0.8 + 0.8 * c, 0.4 + 0.5 * c, 0.7, 1, 0.25 + 0.7 * c)
+      // glow draws without depth test, over Thor's chest: keep it a small charged core, not a ball hiding him
+      blob(CH.x, CH.y, CH.z, 0.05, 0.4 + 0.5 * c, 0.4 + 0.5 * c, 0.4 + 0.5 * c, 0.7, 1, 0.12 + 0.45 * c)
     } else auraAcc = 0
 
     if (player.mode === 'glide' || player.gliding) {
@@ -858,13 +859,29 @@ export function createFX({ ctx, thor, post, camera }) {
   on('boostStart', () => { if (player.speed > 60) boom() })
   on('land', (d) => d && d.pos && land(d.pos, d.speed, d.hard))
   on('jump', (d) => {
-    if (!d || !d.pos) return
+    if (!d || !d.pos || d.blast || d.grip) return // mid-air / on a wall: no ground puff
     for (let i = 0, c = nq(6); i < c; i++) {
       const a = rnd() * 6.2832, sp = rr(1.5, 3.5)
       dust(d.pos.x, d.pos.y + 0.1, d.pos.z, Math.cos(a) * sp, rr(0.2, 1), Math.sin(a) * sp, rr(0.5, 0.9), 0.3, 1.2, 0.3)
     }
   })
   on('zip', (d) => d && zip(d.from, d.to))
+  on('boltFail', () => {
+    thor.getHand('R', H)
+    for (let i = 0, c = nq(5); i < c; i++) {
+      rdir()
+      spark(H.x, H.y, H.z, rx * 2.5, Math.abs(ry) * 2 + 0.5, rz * 2.5, rr(0.1, 0.22), 0.03, false, 14)
+    }
+  })
+  on('bonk', (d) => {
+    if (!d || !d.pos) return
+    const n = Math.min(1, d.speed / 70)
+    for (let i = 0, c = nq(4 + 6 * n); i < c; i++) {
+      rdir()
+      dust(d.pos.x + rx * 0.5, d.pos.y + 1 + ry * 0.5, d.pos.z + rz * 0.5, rx * 3, rr(0.2, 1.2), rz * 3, rr(0.4, 0.8), 0.25, 1, 0.3)
+      if (n > 0.5 && i < 3) spark(d.pos.x, d.pos.y + 1, d.pos.z, rx * 6, ry * 4 + 1, rz * 6, rr(0.15, 0.3), 0.04, false, 14)
+    }
+  })
   on('nearMiss', (d) => d && nearMiss(d.pos, d.speed))
   on('stormFull', () => stormFull())
   on('ring', (d) => {

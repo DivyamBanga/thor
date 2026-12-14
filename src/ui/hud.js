@@ -17,7 +17,7 @@ const MK = {
 const STEPS = [
   { text: 'Hold {swing} to swing', when: () => true, done: 'attach' },
   { text: 'Release near the bottom of the arc for a perfect release', when: () => player.mode === 'swing', done: 'release' },
-  { text: 'Hold {jump} in the air to fly', when: () => !player.grounded && player.mode !== 'swing', done: 'flyStart' },
+  { text: 'Hold {jump} in the air to fly. Steer to soar, stop steering to hover', when: () => !player.grounded && player.mode !== 'swing', done: 'flyStart' },
   { text: '{boost} to boost', when: () => player.flying, done: 'boostStart' },
   { text: '{dive} to dive and slam', when: () => !player.grounded && player.altitude > 25, done: 'slam' },
   { text: '{bolt} to call lightning', when: () => true, done: 'bolt' },
@@ -160,12 +160,18 @@ export function createHud(ui) {
 
   // ------------------------------------------------------------------ tutorial
   const tutDone = store.get('tutDone', [])
-  const markDone = (i) => { if (!tutDone[i]) { tutDone[i] = true; store.set('tutDone', tutDone.slice()); if (i === curStep && shown) hideHint(true) } }
+  const markDone = (i) => { if (!tutDone[i]) { tutDone[i] = true; store.set('tutDone', tutDone.slice()); if (i === curStep && shown) { hideHint(true); cool = 0 } } }
   STEPS.forEach((s, i) => events.on(s.done, () => markDone(i)))
   let curStep = -1, shown = false, wait = 0, shownT = 0, cool = 0
-  function nextStep() { for (let i = 0; i < STEPS.length; i++) if (!tutDone[i]) return i; return -1 }
+  const tries = [] // hints that were shown twice without the move being done stop nagging, so they cannot stall the rest
+  // the first undone step whose situation is happening now; a visible hint keeps its step
+  function nextStep() {
+    if (shown) return curStep
+    for (let i = 0; i < STEPS.length; i++) if (!tutDone[i] && (tries[i] || 0) < 2 && STEPS[i].when()) return i
+    return -1
+  }
   function showHint() {
-    shown = true; shownT = 0
+    shown = true; shownT = 0; tries[curStep] = (tries[curStep] || 0) + 1
     renderHint(hint, STEPS[curStep].text, ui.device)
     hint.classList.remove('ok'); hint.classList.add('show')
   }
@@ -175,8 +181,16 @@ export function createHud(ui) {
     hint.classList.remove('show')
   }
   ui.onDevice.push(() => { if (shown && curStep >= 0) renderHint(hint, STEPS[curStep].text, ui.device) })
-  function resetTutorial() { tutDone.length = 0; store.set('tutDone', []); curStep = -1; wait = 0 }
+  function resetTutorial() { tutDone.length = 0; store.set('tutDone', []); curStep = -1; wait = 0; tries.length = 0 }
   ui.resetTutorial = resetTutorial
+
+  // an empty bolt is a no-op in physics: flash the bar and say why, at most every 3 s
+  let denyT = 0
+  events.on('boltFail', () => {
+    sTrack.classList.remove('denied'); void sTrack.offsetWidth; sTrack.classList.add('denied')
+    const now = performance.now()
+    if (now - denyT > 3000) { denyT = now; events.emit('toast', { title: 'Not enough storm', text: 'Skim, dive and swing to recharge', kind: 'warn' }) }
+  })
 
   // ------------------------------------------------------------------ per-frame
   const v = new THREE.Vector3()
@@ -424,13 +438,12 @@ export function createHud(ui) {
 
       // ---- tutorial hints
       const cs = nextStep()
-      if (cs !== curStep) { curStep = cs; if (shown) hideHint(false); wait = -0.5; cool = 0 }
+      if (cs !== curStep) { curStep = cs; if (shown) hideHint(false); wait = -0.5 }
       if (cs < 0 || player.frozen || tr) {
         if (shown) hideHint(false)
       } else if (!shown) {
         if (cool > 0) cool -= dt
-        else if (STEPS[cs].when()) { wait += dt; if (wait > (cs === 0 ? 1.5 : 2.6)) showHint() }
-        else wait = Math.min(wait, 0)
+        else { wait += dt; if (wait > (cs === 0 ? 1.5 : 2.6)) showHint() }
       } else {
         shownT += dt
         if (shownT > 11) { hideHint(false); cool = 22 }

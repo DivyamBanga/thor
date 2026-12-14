@@ -58,6 +58,9 @@ async function main() {
   scene.environmentIntensity = 0.55
   renderer.toneMappingExposure = preset.exposure
   U.uDetail.value = R.tier.detail
+  // cloud raymarch loop counts per tier (uniforms: no recompile). norm must stay 3: normals need all three height samples
+  const cl = R.tier.cloud
+  U.uMarchN.value = cl.march; U.uRefineN.value = cl.refine; U.uShadowN.value = cl.shadow; U.uNormN.value = cl.norm; U.uBoltN.value = cl.bolt
 
   const post = createPost(renderer, scene, camera, R.tier)
   R.onResize.push((w, h) => {
@@ -85,6 +88,8 @@ async function main() {
     bootBar.style.width = `${Math.round(p * 92)}%`
     bootMsg.textContent = BOOT_MSG[name] || `Raising ${name}…`
   })
+
+  lights.collectCasters(scene)
 
   if (params.has('anchors')) showAnchors(ctx)
 

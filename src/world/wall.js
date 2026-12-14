@@ -779,7 +779,7 @@ export async function build(ctx) {
       anchors.segment(a, b, 1.2)
     }
     ctx.layout.VIEWS.wallGap = [WL(-30, 70, 130), WL(0, 22, 0)]
-    ctx.layout.VIEWS.wallGapOut = [WL(40, 40, -110), WL(0, 24, 0)]
+    ctx.layout.VIEWS.wallGapOut = [WL(40, 70, -120), WL(0, 30, 0)] // above the plank walkway, not under it
   }
 
   // ---- views and outputs ----

@@ -68,23 +68,33 @@ void main() {
     col += vec3(0.9, 0.95, 1.0) * star * smoothstep(0.32, 0.0, length(fp)) * tw * vis * 2.2;
   }
 
-  // far Jötunheim peaks rising out of the cloud sea
-  {
+  // far Jötunheim peaks: three ridge layers (far to near) lit by the sky's own light uniforms, so
+  // they go dark at night; each melts into the horizon haze toward its base and with distance
+  if (dir.y < 0.075) {
     float az = atan(dir.x, -dir.z);
-    float r1 = ridge(az, 1.3);
-    float r2 = ridge(az * 1.7, 7.9);
-    float h1 = 0.004 + 0.055 * pow(r1, 2.2);
-    float h2 = 0.0 + 0.032 * pow(r2, 1.8);
     float e = dir.y;
-    vec3 haze = skyGradient(normalize(vec3(dir.x, 0.02, dir.z)));
-    if (e < h1 && e > -0.03) {
-      float snow = smoothstep(h1 - 0.012, h1 - 0.002, e);
-      float lit = 0.55 + 0.45 * smoothstep(-0.2, 0.8, dot(normalize(vec3(dir.x, 0.0, dir.z)), -normalize(vec3(uSunDir.x, 0.0, uSunDir.z))) * -1.0 + 0.5);
-      vec3 m = mix(vec3(0.3, 0.33, 0.45), vec3(0.95, 0.9, 1.0) * lit, snow * 0.7);
-      col = mix(col, mix(m, haze, 0.62), 1.0);
-    }
-    if (e < h2 && e > -0.03) {
-      col = mix(col, mix(vec3(0.22, 0.24, 0.36), haze, 0.48), 1.0);
+    // same haze the cloud sea melts into, so the ridge bases vanish at the sea edge
+    vec3 haze = skyGradient(normalize(vec3(dir.x, max(e, -0.05) * 0.5 + 0.015, dir.z)));
+    vec2 fl = normalize(dir.xz + 1e-5);
+    float sunSide = dot(fl, normalize(uSunDir.xz + 1e-5)); // +1 looking into the sun
+    float lit = smoothstep(1.0, -0.6, sunSide);
+    vec3 ambient = uSkyAmbient * 1.3 + uHorizon * 0.05;
+    vec3 sunL = uSunColor * 0.14 * lit;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k); // 0 = far, 2 = near
+      float r = ridge(az * (1.0 + 0.35 * fk) + fk * 2.7, 1.3 + fk * 3.1);
+      float h = 0.002 + (0.034 + 0.018 * fk) * pow(r, 2.0 - 0.15 * fk);
+      float edge = smoothstep(h, h - 0.0016, e);
+      float t = clamp(e / h, 0.0, 1.0); // 0 at the base, 1 at the crest
+      float snow = smoothstep(0.62, 0.92, t) * (0.5 + 0.5 * r);
+      vec3 rock = mix(vec3(0.26, 0.28, 0.4), vec3(0.8, 0.82, 0.95), snow * 0.8);
+      vec3 m = rock * (ambient * (0.55 + 0.6 * t) + sunL);
+      // glowing crest edge when the sun or moon sits behind the range
+      m += uSunColor * 0.05 * smoothstep(0.3, 1.0, sunSide) * smoothstep(0.7, 1.0, t);
+      // the base fades out completely; farther layers carry more haze
+      float haz = clamp(0.5 + 0.17 * (2.0 - fk) + 0.5 * (1.0 - t) * (1.0 - t), 0.0, 1.0);
+      haz = mix(haz, 1.0, smoothstep(0.3, 0.0, t));
+      col = mix(col, mix(m, haze, haz), edge);
     }
   }
 

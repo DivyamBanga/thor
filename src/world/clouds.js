@@ -86,6 +86,7 @@ ${NOISE_GLSL}
 ${SKY_GLSL}
 uniform float uTop;
 uniform float uBot;
+uniform mat4 uPV; // projection * view of the camera drawing this frame
 varying vec3 vWp;
 
 float fieldH(vec2 p, int oct) {
@@ -125,6 +126,13 @@ void main() {
     under += uSunColor * 0.03 * pow(max(dot(rd, L), 0.0), 3.0);
     col = atmosphere(under, vWp, cameraPosition);
     gl_FragColor = vec4(col, 1.0);
+    gl_FragDepth = gl_FragCoord.z;
+    return;
+  }
+  // the last stretch to the horizon is pure haze: skip the march entirely
+  if (dist > 20500.0) {
+    gl_FragColor = vec4(skyGradient(normalize(vec3(rd.x, max(rd.y, -0.05) * 0.5 + 0.015, rd.z))), 1.0);
+    gl_FragDepth = gl_FragCoord.z;
     return;
   }
   float maxLen = 2600.0;
@@ -134,7 +142,7 @@ void main() {
   vec3 H3 = fieldH3(hp.xz, eps, oct);
   float h = H3.x, hx = H3.y, hz = H3.z;
   float calm = 1.0 - 0.75 * smoothstep(3500.0, 14000.0, dist);
-  vec3 n = normalize(vec3(-(hx - h) / eps * calm, 1.0, -(hz - h) / eps * calm));
+  vec3 n = normalize(vec3(-(hx - h) / eps * calm * 1.5, 1.0, -(hz - h) / eps * calm * 1.5)); // steeper = more relief contrast
   float hFrac = clamp((hp.y - uBot) / (uTop - uBot), 0.0, 1.0);
 
   // self shadowing toward the low sun
@@ -142,37 +150,59 @@ void main() {
   vec2 Lh = normalize(L.xz + 1e-5);
   for (int i = 0; i < uShadowN; i++) {
     float s = 35.0 * pow(2.45, float(i));
+    if (i >= 2 && dist > 9000.0) break; // far shadows vanish in the haze anyway
     float hh = fieldH(hp.xz + Lh * s, 3);
     float rise = hp.y + L.y / max(length(L.xz), 0.2) * s;
     occ = max(occ, smoothstep(-4.0, 30.0, hh - rise) * (1.0 - 0.18 * float(i)));
   }
   float ndl = dot(n, L);
-  float wrap = clamp(ndl * 0.75 + 0.25, 0.0, 1.0);
+  float wrap = clamp(ndl * 0.9 + 0.1, 0.0, 1.0);
   vec3 albedo = vec3(0.92, 0.9, 0.96);
   // storm shade toward the northern wall
   float stormShade = smoothstep(-900.0, -3000.0, hp.z);
   float lightK = 1.0 - 0.8 * stormShade;
-  vec3 direct = uSunColor * (0.42 * wrap * wrap) * (1.0 - occ) * lightK;
-  // forward scattering rim: glowing edges when looking toward the sun
-  float fwd = pow(max(dot(rd, L), 0.0), 5.0);
-  direct += uSunColor * 0.2 * fwd * (1.0 - occ) * (0.3 + 0.7 * (1.0 - n.y)) * lightK;
+  vec3 direct = uSunColor * (0.5 * wrap * wrap) * (1.0 - occ) * lightK;
+  // forward scattering: crests and slopes glow when looking toward the sun, plus a broad sun glow
+  float toL = max(dot(rd, L), 0.0);
+  float fwd = pow(toL, 5.0);
+  float crest = smoothstep(0.3, 0.95, hFrac);
+  direct += uSunColor * (0.32 * fwd * (0.25 + 0.75 * (1.0 - n.y) + 0.6 * crest) + 0.07 * toL * toL * (0.4 + crest)) * (1.0 - occ) * lightK;
+  // gold rim on sun-facing slopes at dusk and dawn
+  float rim = pow(1.0 - n.y, 1.4) * smoothstep(-0.1, 0.7, ndl) * (1.0 - occ) * lightK;
+  direct += uSunColor * vec3(1.0, 0.72, 0.42) * 0.55 * rim * (1.0 - uNight);
+  // moon sheen: cool glints on the slopes that face the moon
+  float sheen = pow(max(dot(reflect(rd, n), L), 0.0), 20.0) + 0.12 * pow(1.0 - abs(dot(n, rd)), 3.0);
+  direct += uSunColor * vec3(0.6, 0.8, 1.0) * 0.5 * sheen * uNight * (1.0 - occ);
   vec3 valley = vec3(0.17, 0.11, 0.30);
   vec3 sky = uSkyAmbient * 1.5 + uHorizon * 0.12;
   vec3 amb = mix(valley, sky, smoothstep(0.0, 1.0, hFrac * 0.9 + n.y * 0.1)) * (0.35 + 0.65 * hFrac);
-  amb *= 1.0 - 0.55 * stormShade;
-  col = albedo * (direct + amb * 0.85);
+  amb *= (0.3 + 0.7 * smoothstep(0.0, 0.75, hFrac)) * (1.0 - 0.55 * stormShade); // deeper valleys
+  col = albedo * (direct + amb * 0.75);
   // warm tint on lit tops
   col = mix(col, col * vec3(1.08, 0.97, 0.86), (1.0 - occ) * hFrac);
   col += vec3(0.5, 0.65, 1.0) * uFlash * 0.12;
   col = mix(col, atmosphere(col, hp, cameraPosition), 0.72);
   // melt into the horizon haze
   vec3 hz2 = skyGradient(normalize(vec3(rd.x, max(rd.y, -0.05) * 0.5 + 0.015, rd.z)));
-  col = mix(col, hz2, smoothstep(9000.0, 21000.0, dist));
+  col = mix(col, hz2, smoothstep(6500.0, 21000.0, dist));
   gl_FragColor = vec4(col, 1.0);
+  // depth of the real relief hit, not the flat disc: cliffs and fog meet the cloud along its surface
+  // instead of a ruler-straight line at SEA_TOP. Only the top few metres may reveal what lies below:
+  // island spires were built to vanish under the cloud tops, and deep valleys showed them as ghosts
+  vec3 dp = hp;
+  float floorY = uTop - 9.0;
+  if (dp.y < floorY && ro.y > floorY && rd.y < -1e-4) dp = ro + rd * ((floorY - ro.y) / rd.y);
+  vec4 cp = uPV * vec4(dp, 1.0);
+  float nz = cp.z / cp.w;
+  #ifdef USE_REVERSED_DEPTH_BUFFER
+    gl_FragDepth = nz;
+  #else
+    gl_FragDepth = nz * 0.5 + 0.5;
+  #endif
 }`
 
 // ---------------------------------------------------------------------------------------------
-// Billboard cloud puffs (cumulus clusters and cliff wisps). One InstancedMesh per cluster.
+// Billboard cloud puffs (cumulus clusters and cliff wisps). The cumulus banks share one InstancedMesh.
 // ---------------------------------------------------------------------------------------------
 const PUFF_VERT = /* glsl */ `
 attribute vec4 aPuff; // xyz centre, w radius
@@ -225,18 +255,22 @@ void main() {
   float ndl = dot(N, L);
   float lit = smoothstep(-0.55, 0.85, ndl);
   float core = smoothstep(0.9, 0.0, edge);   // thick centre is darker (light must cross more cloud)
+  // by night the pink dusk shade turns to cool blue-grey and the whole puff dims
   vec3 shade = mix(vec3(0.3, 0.2, 0.4), uSkyAmbient * 1.3 + uHorizon * 0.18, 0.35);
+  shade = mix(shade, vec3(0.1, 0.14, 0.27) + uSkyAmbient * 0.5, uNight);
   vec3 sun = uSunColor * 0.3;
   vec3 col = mix(shade * (0.75 + 0.35 * n), sun * (0.75 + 0.25 * n) + shade * 0.35, lit);
   col *= 1.0 - 0.45 * core * (1.0 - lit);
   // bright silver rim facing the sun
   float back = pow(max(dot(toCam, -L), 0.0), 2.0);
   col += uSunColor * 0.32 * back * smoothstep(0.25, 1.0, edge) * (1.0 - core);
+  col *= 1.0 - 0.4 * uNight;
   col += vec3(0.5, 0.65, 1.0) * uFlash * 0.1;
   col = atmosphere(col, vCenter, cameraPosition);
   float dc = distance(cameraPosition, vCenter);
   float fade = smoothstep(vRad * 0.25, vRad * 1.3, dc);
-  fade *= smoothstep(34.0, 34.0 + 0.5 * vRad, vY);
+  // the sea writes its real relief depth, so the fog only needs to thin out well below the cloud tops
+  fade *= smoothstep(-30.0, 34.0 + 0.5 * vRad, vY);
   gl_FragColor = vec4(col, d * 0.93 * fade);
 }`
 
@@ -269,7 +303,7 @@ export async function build(ctx) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     g.setIndex(idx)
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...U, uTop: { value: SEA_TOP }, uBot: { value: SEA_BOT } },
+      uniforms: { ...U, uTop: { value: SEA_TOP }, uBot: { value: SEA_BOT }, uPV: { value: new THREE.Matrix4() } },
       vertexShader: SEA_VERT,
       fragmentShader: SEA_FRAG,
       side: THREE.DoubleSide,
@@ -278,6 +312,7 @@ export async function build(ctx) {
     sea.name = 'CloudSea'
     sea.frustumCulled = false
     sea.renderOrder = -10
+    sea.onBeforeRender = (r, sc, cam) => mat.uniforms.uPV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     ctx.add(sea)
     ctx.onUpdate((dt, time, camera) => {
       sea.position.set(camera.position.x, 0, camera.position.z)
@@ -339,9 +374,10 @@ export async function build(ctx) {
     if (bad) continue
     clusters.push({ x, y, z, size: rng.range(0.7, 1.5) })
   }
+  const bank = [] // every cumulus puff in one instanced mesh: one draw call instead of 22
   for (let ci = 0; ci < clusters.length; ci++) {
     const c = clusters[ci]
-    const list = []
+    const list = bank
     const n = 15
     const W = 140 * c.size, Hh = 42 * c.size
     for (let i = 0; i < n; i++) {
@@ -355,9 +391,9 @@ export async function build(ctx) {
     }
     // flat dark underside layer
     for (let i = 0; i < 4; i++) list.push([c.x + rng.gauss() * W * 0.45, c.y - 4, c.z + rng.gauss() * W * 0.3, 40 * c.size, rng.next()])
-    puffMesh('cumulus' + ci, list)
     if (ci % 4 === 3) await ctx.yield()
   }
+  puffMesh('cumulus', bank)
 
   // wisps hugging the cliffs of the main island and the floating isles
   const wisps = []

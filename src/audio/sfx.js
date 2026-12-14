@@ -162,6 +162,47 @@ export const SFX = {
     noise(ac, out, t, { f: 600, a: 0.002, d: 0.05, g: 0.12 })
   } },
 
+  jumpBlast: { g: 1.2, wet: 0.2, cd: 0.1, dur: 0.9, pri: 1, fn(ac, out, t) {
+    tone(ac, out, t, { f: 120, f2: 34, glide: 0.25, d: 0.5, g: 0.9 })
+    noise(ac, out, t, { a: 0.002, d: 0.45, g: 0.8, f: 2200, f2: 180, sweep: 0.4, q: 0.9 })
+    whoosh(ac, out, t + 0.02, { f: 300, f2: 2600, d: 0.4, g: 0.35, q: 0.8, swell: 0.3 })
+    crackles(ac, out, t, 6, 0.2, 0.2)
+  } },
+
+  jumpGrip: { g: 1.6, wet: 0.05, cd: 0.1, dur: 0.3, pri: 0, fn(ac, out, t) {
+    noise(ac, out, t, { type: 'bandpass', f: 900, q: 1.2, a: 0.002, d: 0.06, g: 0.25 })
+    whoosh(ac, out, t, { f: 400, f2: 1100, d: 0.14, g: 0.15, q: 0.8, swell: 0.4 })
+  } },
+
+  denied: { g: 0.9, wet: 0.05, cd: 0.12, dur: 0.25, pri: 1, fn(ac, out, t) {
+    tone(ac, out, t, { f: 170, f2: 90, glide: 0.1, d: 0.12, g: 0.5 })
+    noise(ac, out, t, { type: 'bandpass', f: 500, q: 1, a: 0.001, d: 0.04, g: 0.3 })
+  } },
+
+  tick: { g: 0.8, wet: 0.15, cd: 0.3, dur: 0.3, pri: 2, fn(ac, out, t) {
+    tone(ac, out, t, { f: 660, d: 0.16, g: 0.3 })
+    tone(ac, out, t, { f: 1320, d: 0.08, g: 0.08 })
+    noise(ac, out, t, { type: 'bandpass', f: 3500, q: 2, a: 0.0008, d: 0.012, g: 0.15 })
+  } },
+
+  bonk: { g: 0.8, wet: 0.1, cd: 0.15, dur: 0.6, pri: 1, fn(ac, out, t, o) {
+    const k = 0.3 + 0.7 * clamp01(((o.speed || 30) - 30) / 60)
+    tone(ac, out, t, { f: 90, f2: 36, glide: 0.15, d: 0.3, g: 0.9 * k })
+    noise(ac, out, t, { a: 0.001, d: 0.22, g: 0.7 * k, f: 1200, f2: 150, sweep: 0.2 })
+    if (k > 0.6) crackles(ac, out, t, 3, 0.1, 0.12)
+  } },
+
+  zipArrive: { g: 1.0, wet: 0.1, cd: 0.1, dur: 0.5, pri: 1, fn(ac, out, t) {
+    tone(ac, out, t, { f: 140, f2: 55, glide: 0.1, d: 0.2, g: 0.7 })
+    noise(ac, out, t, { a: 0.001, d: 0.12, g: 0.4, f: 2000, f2: 300, sweep: 0.1 })
+    whoosh(ac, out, t, { f: 3000, f2: 600, d: 0.22, g: 0.2, q: 1, swell: 0.1 })
+  } },
+
+  castFail: { g: 0.7, wet: 0.02, cd: 0.1, dur: 0.15, pri: 0, fn(ac, out, t) {
+    noise(ac, out, t, { type: 'bandpass', f: 2200, q: 2, a: 0.0006, d: 0.015, g: 0.3 })
+    tone(ac, out, t, { f: 500, f2: 380, glide: 0.04, d: 0.05, g: 0.1 })
+  } },
+
   ring: { g: 0.988, wet: 0.5, cd: 0.05, dur: 2.8, pri: 2, fn(ac, out, t, o) {
     const i = o.index || 0
     const f = mtof(74 + penta(Math.min(i, 14)))

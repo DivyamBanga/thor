@@ -444,7 +444,6 @@ function createApples(ctx, fx, P) {
     save()
     game.collect.apples = collected
     events.emit('apple', { id: a.id, count: collected, total: n, pos: pos.set(a.x, a.y, a.z) })
-    events.emit('toast', { title: "Idunn's Apple", text: `${collected} / ${n}`, kind: 'apple' })
   }
 
   function reset() {
@@ -480,16 +479,16 @@ function placeStone(ctx, P, lore, taken) {
     const d = Math.hypot(wx, wz)
     cx = wx - (wx / d) * 26; cz = wz - (wz / d) * 26
   } else [cx, cz] = PLACES[lore.place]
-  // a POI within reach of the designed place wins
+  // a POI within reach of the designed place wins, unless later world geometry has covered it
   let bd = 170 * 170
   for (const p of poiList) {
-    if (taken.has(p)) continue
+    if (taken.has(p) || !P.free(p.x, p.y + 2.4, p.z, 1.5)) continue
     const d = (p.x - cx) ** 2 + (p.z - cz) ** 2
     if (d < bd) { bd = d; poi = p }
   }
   if (poi) { taken.add(poi); return { x: poi.x, y: poi.y, z: poi.z } }
-  // search for an open spot around the designed place
-  for (let k = 0; k < 40; k++) {
+  // search for an open spot around the designed place (spiral out to ~170 m)
+  for (let k = 0; k < 75; k++) {
     const r = k === 0 ? 0 : 6 + k * 2.2, a = k * 2.399
     const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r
     let y
@@ -506,13 +505,14 @@ function placeStone(ctx, P, lore, taken) {
         const h = P.gh(x + ox, z + oz)
         if (h == null || Math.abs(h - y) > 0.9) { flat = false; break }
       }
-      if (!flat && k < 38) continue
+      if (!flat && k < 73) continue
     }
     if (!P.free(x, y + 2.4, z, 2.6)) continue
     return { x, y, z }
   }
+  // last resort: the designed place, lifted clear of whatever stands there
   const y = cy ?? P.gh(cx, cz) ?? 300
-  return { x: cx, y, z: cz }
+  return { x: cx, y: P.lift(cx, y, cz, 1.5, 40), z: cz }
 }
 
 function stoneGeometries() {
@@ -850,7 +850,6 @@ function createBeacons(ctx, fx, P) {
     fx.halo.pop(s.cx, s.cy, s.cz, 24, 1.0, 0.62, 0.22, 1.2)
     events.emit('shake', { amount: 0.35, duration: 0.5 })
     events.emit('beacon', { id: s.id, count, total: n, by, pos: pv.set(s.cx, s.cy, s.cz) })
-    events.emit('toast', { title: 'Beacon lit', text: `${count} / ${n}`, kind: 'beacon' })
     if (count === n) {
       allLit = true
       events.emit('toast', { title: 'The beacons of Asgard blaze', text: 'The citadel glows from rim to rim.', kind: 'beacon' })
