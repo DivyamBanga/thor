@@ -19,8 +19,8 @@ export function detectTier(renderer) {
 
 export const TIERS = {
   high: { maxPixels: 3.0e6, minScale: 0.6, shadowSize: 2048, shadowEvery: 1, smaa: true, bloomLevels: 6, detail: 1, particles: 1, foliage: 1, ao: { radius: 4, falloff: 1.0, intensity: 8, samples: 12, denoiseSamples: 6, denoiseRadius: 10, halfRes: false }, cloud: { march: 9, refine: 4, shadow: 4, norm: 3, bolt: 5 } },
-  medium: { maxPixels: 2.1e6, minScale: 0.55, shadowSize: 2048, shadowEvery: 2, smaa: true, bloomLevels: 5, detail: 0.85, particles: 0.7, foliage: 0.7, ao: { radius: 4, falloff: 1.0, intensity: 8, samples: 10, denoiseSamples: 6, denoiseRadius: 8, halfRes: true }, cloud: { march: 8, refine: 3, shadow: 4, norm: 3, bolt: 4 } },
-  low: { maxPixels: 1.0e6, minScale: 0.5, shadowSize: 1024, shadowEvery: 3, smaa: false, bloomLevels: 4, detail: 0.5, particles: 0.4, foliage: 0.45, ao: { radius: 4, falloff: 1.0, intensity: 7, samples: 6, denoiseSamples: 4, denoiseRadius: 6, halfRes: true }, cloud: { march: 6, refine: 2, shadow: 2, norm: 3, bolt: 3 } },
+  medium: { maxPixels: 2.1e6, minScale: 0.55, shadowSize: 2048, shadowEvery: 2, smaa: true, bloomLevels: 5, detail: 0.85, particles: 0.7, foliage: 0.7, ao: { radius: 4, falloff: 1.0, intensity: 8, samples: 8, denoiseSamples: 4, denoiseRadius: 8, halfRes: true }, cloud: { march: 8, refine: 3, shadow: 4, norm: 3, bolt: 4 } },
+  low: { maxPixels: 1.0e6, minScale: 0.5, shadowSize: 1024, shadowEvery: 3, smaa: false, bloomLevels: 4, detail: 0.5, particles: 0.4, foliage: 0.45, ao: { radius: 4, falloff: 1.0, intensity: 7, samples: 6, denoiseSamples: 3, denoiseRadius: 6, halfRes: true }, cloud: { march: 6, refine: 2, shadow: 2, norm: 3, bolt: 3 } },
 }
 
 export function createRenderer(canvas) {
