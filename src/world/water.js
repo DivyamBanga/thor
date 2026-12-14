@@ -128,9 +128,15 @@ const fallMaterial = () => new THREE.ShaderMaterial({
       float topFade = smoothstep(0.0, 3.0, f);
       float botFade = 1.0 - smoothstep(H * 0.74, H * 0.97, f);
       float pulse = smoothstep(0.62, 0.95, vnoise2(vec2(u * 2.6 + seed, (f - t * 0.55) * 0.022)));
-      float a = (0.24 + 0.66 * body + 0.35 * pulse) * edge * topFade * botFade * al;
-      vec3 base = vec3(0.62, 0.80, 0.92);
-      vec3 col = mix(base, vec3(1.0), clamp(body * 0.8 + pulse * 0.7 + turb * 0.2, 0.0, 1.0));
+      // churned white water: foam boils at the lip, rides the edges, and thickens in bands as the sheet batters the ledges
+      float fn = vnoise2(vec2(x * 1.3 + seed * 5.0, f * 0.35 - t * 0.4));
+      float lipFoam = (1.0 - smoothstep(2.0, 17.0, f)) * smoothstep(0.25, 0.6, fn + 0.25);
+      float edgeFoam = smoothstep(0.5, 0.95, abs(u)) * (0.5 + 0.5 * s3);
+      float ledge = smoothstep(0.62, 0.9, vnoise2(vec2(x * 0.22 + seed * 7.0, f * 0.045 - t * 0.12))) * (0.4 + 0.6 * s2);
+      float foam = clamp(lipFoam + edgeFoam * 0.7 + ledge * 0.8 + pulse * 0.4, 0.0, 1.0);
+      float a = (0.3 + 0.62 * body + 0.35 * pulse + 0.35 * foam) * edge * smoothstep(0.0, 1.2, f) * botFade * al;
+      vec3 base = vec3(0.50, 0.74, 0.90);
+      vec3 col = mix(base, vec3(1.0), clamp(body * 0.8 + pulse * 0.7 + turb * 0.2 + foam * 0.8, 0.0, 1.0));
       float ndl = max(dot(normalize(vN), uSunDir), 0.0);
       vec3 lit = uSkyAmbient * 1.25 + uSunColor * (0.06 + 0.2 * ndl);
       vec3 V = normalize(cameraPosition - vWp);
@@ -313,12 +319,12 @@ export async function build(ctx) {
   const lip = model.lip
   const greatTheta = Math.atan2(lip.z, lip.x)
   const specs = [{
-    name: 'Great Fall', great: true, theta: greatTheta, yTop: lip.y, wTop: 34, wBot: 104, yEnd: -75, layers: [0.95, 0.75, 0.6, 0.5], spd: 11,
+    name: 'Great Fall', great: true, theta: greatTheta, yTop: lip.y, wTop: 38, wBot: 128, yEnd: -75, layers: [0.95, 0.75, 0.6, 0.5], spd: 11,
     r0: Math.hypot(lip.x, lip.z),
   }]
   FALLS.forEach((f, i) => {
     const r0 = cliffAt(f.theta, f.y).r
-    specs.push({ name: f.name, theta: f.theta, yTop: f.y, wTop: 2.6, wMid: f.w, wBot: f.w * 1.9, yEnd: 4, layers: [0.9, 0.6], spd: 9, r0 })
+    specs.push({ name: f.name, theta: f.theta, yTop: f.y, wTop: 4.4, wMid: f.w * 1.35, wBot: f.w * 2.4, yEnd: 4, layers: [0.9, 0.6], spd: 9, r0 })
   })
   const fp = [], ff = [], fa = [], fidx = []
   const spray = [] // aC(3), aP(4)
@@ -385,11 +391,17 @@ export async function build(ctx) {
       for (let q = 0; q < 8; q++) addSpray(s.yTop + rng.range(-6, 10), rng.range(-14, 14), rng.range(0, 9), rng.range(9, 17), 0.5)
       for (let q = 0; q < 22; q++) addSpray(rng.range(15, 290), rng.range(-14, 14), rng.range(1, 10), rng.range(16, 34), 0.22)
       for (let q = 0; q < 18; q++) addSpray(rng.range(-55, 30), rng.range(-34, 34), rng.range(-4, 30), rng.range(46, 105), 0.62)
+      // impact mist where the sheet hammers the ledges on the way down, and a boiling ring in the cloud sea
+      for (let q = 0; q < 16; q++) addSpray(rng.range(40, H - 60), rng.range(-26, 26), rng.range(2, 12), rng.range(14, 30), 0.3)
+      for (let q = 0; q < 16; q++) { const a = (q / 16) * TAU + rng.range(-0.2, 0.2); addSpray(s.yEnd + rng.range(-8, 14), Math.cos(a) * 62, 14 + Math.sin(a) * 40, rng.range(34, 60), 0.55) }
+      for (let q = 0; q < 10; q++) addSpray(s.yTop + rng.range(-3, 8), rng.range(-18, 18), rng.range(2, 14), rng.range(10, 22), 0.55)
       for (let q = 0; q < 10; q++) addSpray(rng.range(-60, -10), rng.range(-60, 60), rng.range(10, 60), rng.range(70, 130), 0.5)
     } else {
       for (let q = 0; q < 3; q++) addSpray(s.yTop + rng.range(-8, 2), rng.range(-3, 3), rng.range(0, 4), rng.range(5, 9), 0.16)
       for (let q = 0; q < 6; q++) addSpray(rng.range(10, s.yTop - 10), rng.range(-5, 5), rng.range(0.5, 5), rng.range(8, 16), 0.2)
       for (let q = 0; q < 12; q++) addSpray(rng.range(-6, 40), rng.range(-16, 16), rng.range(-2, 16), rng.range(40, 84), 0.6)
+      for (let q = 0; q < 4; q++) addSpray(s.yTop + rng.range(-3, 4), rng.range(-4, 4), rng.range(0, 5), rng.range(7, 13), 0.35)
+      for (let q = 0; q < 5; q++) addSpray(rng.range(s.yEnd + 8, s.yTop - 20), rng.range(-6, 6), rng.range(1, 6), rng.range(14, 26), 0.25)
     }
   }
   {

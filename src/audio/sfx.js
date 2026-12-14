@@ -32,7 +32,7 @@ function hornCall(ac, out, t, seq, g, bright = 1) {
 }
 
 export const SFX = {
-  cast: { g: 2.004, wet: 0.12, cd: 0.05, dur: 0.8, pri: 1, fn(ac, out, t, o) {
+  cast: { g: 2.223, wet: 0.12, cd: 0.05, dur: 0.8, pri: 1, fn(ac, out, t, o) {
     const pv = rr(0.92, 1.08)
     whoosh(ac, out, t, { f: rr(450, 650) * pv, f2: rr(2400, 3400) * pv, d: 0.34, g: 0.6, q: 1.1 })
     whoosh(ac, out, t + 0.02, { f: 180 * pv, f2: 800 * pv, d: 0.42, g: 0.35, q: 0.6, kind: 'pink' })
@@ -47,7 +47,7 @@ export const SFX = {
     tone(ac, out, t, { type: 'sawtooth', f: rr(2600, 3400) * pv, f2: 700, glide: 0.12, d: 0.14, g: 0.05, lp: 5000 })
   } },
 
-  attach: { g: 0.59, wet: 0.18, cd: 0.05, dur: 0.8, pri: 2, fn(ac, out, t, o) {
+  attach: { g: 0.491, wet: 0.18, cd: 0.05, dur: 0.8, pri: 2, fn(ac, out, t, o) {
     const k = 0.65 + 0.35 * clamp01((o.speed || 30) / 80)
     const f0 = rr(380, 470), pv = rr(0.96, 1.04)
     const P = [1, 2.76, 5.4, 8.93], D = [0.4, 0.26, 0.16, 0.09], G = [0.32, 0.22, 0.13, 0.07]
@@ -65,7 +65,7 @@ export const SFX = {
     noise(ac, out, t, { type: 'highpass', f: 3500, a: 0.001, d: 0.04, g: 0.1 })
   } },
 
-  perfect: { g: 0.534, wet: 0.55, cd: 0.2, dur: 3.2, pri: 2, fn(ac, out, t, o) {
+  perfect: { g: 0.429, wet: 0.55, cd: 0.2, dur: 3.2, pri: 2, fn(ac, out, t, o) {
     const seq = [0, 1, 2, 3, 4, 5, 6]
     seq.forEach((n, i) => {
       const f = mtof(62 + penta(n))
@@ -78,7 +78,7 @@ export const SFX = {
     noise(ac, out, t, { type: 'highpass', f: 1200, a: 0.001, d: 0.07, g: 0.28 })
   } },
 
-  boostStart: { g: 0.571, wet: 0.2, cd: 0.2, dur: 1.2, pri: 1, fn(ac, out, t) {
+  boostStart: { g: 0.48, wet: 0.2, cd: 0.2, dur: 1.2, pri: 1, fn(ac, out, t) {
     tone(ac, out, t, { f: 95, f2: 36, glide: 0.4, d: 0.7, g: 0.8 })
     whoosh(ac, out, t, { f: 250, f2: 3400, d: 0.55, g: 0.55, q: 0.9, swell: 0.5 })
     tone(ac, out, t, { type: 'sawtooth', f: 110, f2: 440, glide: 0.45, d: 0.5, g: 0.1, lp: 1800 })
@@ -86,7 +86,7 @@ export const SFX = {
     crackles(ac, out, t, 8, 0.4, 0.18)
   } },
 
-  glideStart: { g: 3.008, wet: 0.2, cd: 0.3, dur: 1.1, pri: 0, fn(ac, out, t) {
+  glideStart: { g: 4.011, wet: 0.2, cd: 0.3, dur: 1.1, pri: 0, fn(ac, out, t) {
     const s = ac.createBufferSource()
     s.buffer = noiseBuf(ac, 'white')
     s.loop = true
@@ -110,7 +110,7 @@ export const SFX = {
     whoosh(ac, out, t, { f: 200, f2: 700, d: 1.0, g: 0.35, q: 0.5, swell: 0.5, kind: 'pink' })
   } },
 
-  slam: { g: 0.697, wet: 0.35, cd: 0.2, dur: 3.2, pri: 2, fn(ac, out, t, o) {
+  slam: { g: 0.6, wet: 0.35, cd: 0.2, dur: 3.2, pri: 2, fn(ac, out, t, o) {
     const p = clamp01(o.power ?? 0.7), k = 0.55 + 0.45 * p
     tone(ac, out, t, { f: 105, f2: 26, glide: 0.7, d: 1.4, g: 1.0 * k })
     tone(ac, out, t, { f: 58, f2: 30, glide: 0.5, d: 1.0, g: 0.55 * k })
@@ -130,7 +130,7 @@ export const SFX = {
     tone(ac, out, t, { type: 'sawtooth', f: 180, f2: 1100, glide: 0.3, d: 0.3, g: 0.07, lp: 2500 })
   } },
 
-  bolt: { g: 0.676, wet: 0.3, cd: 0.1, dur: 1.2, pri: 2, fn(ac, out, t) {
+  bolt: { g: 0.646, wet: 0.3, cd: 0.1, dur: 1.2, pri: 2, fn(ac, out, t) {
     noise(ac, out, t, { a: 0.0008, d: 0.18, g: 1.1, type: 'highpass', f: 900 })
     noise(ac, out, t, { a: 0.0008, d: 0.06, g: 0.6, type: 'highpass', f: 3200 })
     tone(ac, out, t, { type: 'sawtooth', f: 5200, f2: 90, glide: 0.18, d: 0.24, g: 0.14, lp: 6000 })
@@ -138,7 +138,7 @@ export const SFX = {
     crackles(ac, out, t + 0.02, 14, 0.5, 0.22)
   } },
 
-  thunder: { g: 0.621, wet: 0.35, cd: 0.1, dur: 8, pri: 1, bus: 'amb', fn: thunder },
+  thunder: { g: 0.857, wet: 0.35, cd: 0.6, dur: 8, pri: 1, bus: 'amb', fn: thunder },
 
   footstep: { g: 0.318, wet: 0.05, cd: 0.1, dur: 0.3, pri: 0, fn(ac, out, t, o) {
     const k = 0.6 + 0.4 * clamp01((o.speed || 8) / 14), pv = rr(0.9, 1.12) * (o.alt ? 0.94 : 1)
@@ -157,19 +157,19 @@ export const SFX = {
     }
   } },
 
-  jump: { g: 2.454, wet: 0.05, cd: 0.1, dur: 0.4, pri: 0, fn(ac, out, t) {
+  jump: { g: 3.387, wet: 0.05, cd: 0.1, dur: 0.4, pri: 0, fn(ac, out, t) {
     whoosh(ac, out, t, { f: rr(280, 360), f2: rr(1200, 1600), d: 0.24, g: 0.3, q: 0.7, swell: 0.4 })
     noise(ac, out, t, { f: 600, a: 0.002, d: 0.05, g: 0.12 })
   } },
 
-  jumpBlast: { g: 1.2, wet: 0.2, cd: 0.1, dur: 0.9, pri: 1, fn(ac, out, t) {
+  jumpBlast: { g: 0.561, wet: 0.2, cd: 0.1, dur: 0.9, pri: 1, fn(ac, out, t) {
     tone(ac, out, t, { f: 120, f2: 34, glide: 0.25, d: 0.5, g: 0.9 })
     noise(ac, out, t, { a: 0.002, d: 0.45, g: 0.8, f: 2200, f2: 180, sweep: 0.4, q: 0.9 })
     whoosh(ac, out, t + 0.02, { f: 300, f2: 2600, d: 0.4, g: 0.35, q: 0.8, swell: 0.3 })
     crackles(ac, out, t, 6, 0.2, 0.2)
   } },
 
-  jumpGrip: { g: 1.6, wet: 0.05, cd: 0.1, dur: 0.3, pri: 0, fn(ac, out, t) {
+  jumpGrip: { g: 3.46, wet: 0.05, cd: 0.1, dur: 0.3, pri: 0, fn(ac, out, t) {
     noise(ac, out, t, { type: 'bandpass', f: 900, q: 1.2, a: 0.002, d: 0.06, g: 0.25 })
     whoosh(ac, out, t, { f: 400, f2: 1100, d: 0.14, g: 0.15, q: 0.8, swell: 0.4 })
   } },
@@ -179,26 +179,29 @@ export const SFX = {
     noise(ac, out, t, { type: 'bandpass', f: 500, q: 1, a: 0.001, d: 0.04, g: 0.3 })
   } },
 
-  tick: { g: 0.8, wet: 0.15, cd: 0.3, dur: 0.3, pri: 2, fn(ac, out, t) {
-    tone(ac, out, t, { f: 660, d: 0.16, g: 0.3 })
-    tone(ac, out, t, { f: 1320, d: 0.08, g: 0.08 })
-    noise(ac, out, t, { type: 'bandpass', f: 3500, q: 2, a: 0.0008, d: 0.012, g: 0.15 })
-  } },
-
-  bonk: { g: 0.8, wet: 0.1, cd: 0.15, dur: 0.6, pri: 1, fn(ac, out, t, o) {
+  bonk: { g: 1.423, wet: 0.1, cd: 0.15, dur: 0.6, pri: 1, fn(ac, out, t, o) {
     const k = 0.3 + 0.7 * clamp01(((o.speed || 30) - 30) / 60)
     tone(ac, out, t, { f: 90, f2: 36, glide: 0.15, d: 0.3, g: 0.9 * k })
     noise(ac, out, t, { a: 0.001, d: 0.22, g: 0.7 * k, f: 1200, f2: 150, sweep: 0.2 })
     if (k > 0.6) crackles(ac, out, t, 3, 0.1, 0.12)
   } },
 
-  zipArrive: { g: 1.0, wet: 0.1, cd: 0.1, dur: 0.5, pri: 1, fn(ac, out, t) {
+  zipArrive: { g: 0.631, wet: 0.1, cd: 0.1, dur: 0.5, pri: 1, fn(ac, out, t) {
     tone(ac, out, t, { f: 140, f2: 55, glide: 0.1, d: 0.2, g: 0.7 })
     noise(ac, out, t, { a: 0.001, d: 0.12, g: 0.4, f: 2000, f2: 300, sweep: 0.1 })
     whoosh(ac, out, t, { f: 3000, f2: 600, d: 0.22, g: 0.2, q: 1, swell: 0.1 })
   } },
 
-  castFail: { g: 0.7, wet: 0.02, cd: 0.1, dur: 0.15, pri: 0, fn(ac, out, t) {
+  // Mjolnir smacking back into the palm after a throw: a short leathery thump, a small iron ring, a crackle
+  catch: { g: 0.39, wet: 0.08, cd: 0.15, dur: 0.5, pri: 0, fn(ac, out, t, o) {
+    const k = 0.6 + 0.4 * clamp01(((o.power || 0.6) - 0.6) / 0.4)
+    tone(ac, out, t, { f: 120, f2: 60, glide: 0.08, d: 0.12, g: 0.7 * k })
+    noise(ac, out, t, { type: 'bandpass', f: 900, q: 1.2, a: 0.0008, d: 0.05, g: 0.45 * k })
+    tone(ac, out, t + 0.004, { f: rr(820, 900), d: 0.16, g: 0.07 * k, a: 0.001 })
+    crackles(ac, out, t + 0.01, 3, 0.08, 0.1)
+  } },
+
+  castFail: { g: 1.349, wet: 0.02, cd: 0.1, dur: 0.15, pri: 0, fn(ac, out, t) {
     noise(ac, out, t, { type: 'bandpass', f: 2200, q: 2, a: 0.0006, d: 0.015, g: 0.3 })
     tone(ac, out, t, { f: 500, f2: 380, glide: 0.04, d: 0.05, g: 0.1 })
   } },
@@ -214,7 +217,7 @@ export const SFX = {
     }
   } },
 
-  tick: { g: 0.651, wet: 0.2, cd: 0.1, dur: 1.5, pri: 2, fn(ac, out, t, o) {
+  tick: { g: 0.963, wet: 0.2, cd: 0.1, dur: 1.5, pri: 2, fn(ac, out, t, o) {
     if (o.go) {
       bell(ac, out, t, mtof(74), { g: 0.28, d: 1.2 })
       bell(ac, out, t, mtof(81), { g: 0.2, d: 1.2 })
@@ -262,7 +265,7 @@ export const SFX = {
     bell(ac, out, t + 1.2, mtof(86), { g: 0.08, d: 2.2 })
   } },
 
-  beacon: { g: 0.633, wet: 0.4, cd: 0.5, dur: 5, pri: 2, fn(ac, out, t) {
+  beacon: { g: 0.545, wet: 0.4, cd: 0.5, dur: 5, pri: 2, fn(ac, out, t) {
     noise(ac, out, t, { kind: 'pink', a: 0.6, d: 1.8, g: 1.0, f: 250, f2: 3000, sweep: 0.9, q: 0.8 })
     noise(ac, out, t + 0.9, { kind: 'pink', a: 0.01, d: 1.4, g: 0.45, f: 3000, f2: 500, sweep: 1.4 })
     tone(ac, out, t, { f: 72, f2: 34, glide: 0.5, d: 1.4, g: 0.8 })
@@ -297,27 +300,27 @@ export const SFX = {
     crackles(ac, out, t, 8, 0.3, 0.2)
   } },
 
-  nearMiss: { g: 2.022, wet: 0.1, cd: 0.4, dur: 0.6, pri: 0, fn(ac, out, t, o) {
+  nearMiss: { g: 2.923, wet: 0.1, cd: 0.4, dur: 0.6, pri: 0, fn(ac, out, t, o) {
     const s = clamp01((o.speed || 40) / 100)
     whoosh(ac, out, t, { f: 1700, f2: 800, d: 0.3, g: 0.12 + 0.2 * s, q: 1.4, swell: 0.3 })
   } },
 
-  saga: { g: 0.8, wet: 0.45, cd: 0.15, dur: 1, pri: 0, fn(ac, out, t, o) {
+  saga: { g: 1.007, wet: 0.45, cd: 0.15, dur: 1, pri: 0, fn(ac, out, t, o) {
     bell(ac, out, t, mtof(86 + penta((o.combo || 0) % 5)), { g: 0.1, d: 0.7 })
   } },
 
-  respawn: { g: 0.976, wet: 0.4, cd: 0.5, dur: 1.2, pri: 1, fn(ac, out, t) {
+  respawn: { g: 1.173, wet: 0.4, cd: 0.5, dur: 1.2, pri: 1, fn(ac, out, t) {
     whoosh(ac, out, t, { f: 3000, f2: 300, d: 0.8, g: 0.35, q: 1, swell: 0.2 })
     bell(ac, out, t + 0.1, mtof(74), { g: 0.12, d: 1.2 })
   } },
 
-  uiClick: { g: 0.612, wet: 0.12, cd: 0.03, dur: 0.2, pri: 2, bus: 'sfx', fn(ac, out, t) {
+  uiClick: { g: 0.545, wet: 0.12, cd: 0.03, dur: 0.2, pri: 2, bus: 'sfx', fn(ac, out, t) {
     const pv = rr(0.97, 1.04)
     tone(ac, out, t, { f: 1500 * pv, f2: 900 * pv, glide: 0.03, d: 0.07, g: 0.3 })
     noise(ac, out, t, { type: 'bandpass', f: 4000, q: 1, a: 0.0008, d: 0.012, g: 0.14 })
   } },
 
-  uiHover: { g: 0.578, wet: 0.1, cd: 0.05, dur: 0.15, pri: 0, fn(ac, out, t) {
+  uiHover: { g: 0.515, wet: 0.1, cd: 0.05, dur: 0.15, pri: 0, fn(ac, out, t) {
     tone(ac, out, t, { f: 2300 * rr(0.98, 1.03), d: 0.05, g: 0.1 })
   } },
 }

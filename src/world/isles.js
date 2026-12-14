@@ -482,6 +482,7 @@ function banner(G, x, y, z, { h = 14, bw = 3.2, bh = 7, col = C.ochre, trim = C.
   void S
 }
 
+const cloudMist = lin('#a8a3b0')
 const DARKSTRATA = ['#3b3943', '#4a4650', '#2f2e37', '#58525a', '#44404a', '#34323b'].map(lin)
 function strataColor(pal, bandF, out_) {
   const band = Math.floor(bandF)
@@ -774,6 +775,7 @@ function buildUnderside(G, isle, ctx) {
   for (let i = 0; i < A; i++) { const th = (i / A) * TAU; const [x, z] = isle.rimPoint(th); rim[i] = isle.ground(x, z) }
   const dark = cf.dark ? 0.55 : 1
   const bowlBottomY = isle.top - 4 - depth
+  const bowlY = (v) => isle.top - 4 - depth * v
   const bowl = ringSurface(S, {
     A, V: 18,
     center: (v) => [isle.x, isle.top - 4 - depth * v, isle.z],
@@ -805,13 +807,31 @@ function buildUnderside(G, isle, ctx) {
       _col.lerp(rockDeep, ss(0.55, 1, v) * 0.55)
       let kind = KIND.ROCK, ao = lerp(0.85, 0.5, v)
       // turf drapes over the lip and moss clings below it
-      const moss = (cf.turfy === 0 ? 0 : 1) * ss(0.07, 0, v)
+      const moss = (cf.turfy === 0 ? 0 : 1) * (1 - ss(0, 0.07, v))
       if (moss > 0) { _col.lerp(mossC, moss * 0.9); if (v < 0.07) kind = KIND.TURF }
+      // rugged stone: dark crevices where a stratum steps in, hairline cracks, grit and staining
+      const fr = bandF - band
+      const grit = N.n2(i * 2.9 + 3, v * 41)
+      const crack = 1 - ss(0, 0.06, Math.abs(N.n2(i * 0.37 + 9, v * 14)))
+      ao *= (fr < 0.12 ? 0.55 : 0.8 + 0.2 * ss(0.1, 0.5, fr)) * (1 - 0.45 * crack)
+      _col.multiplyScalar(0.9 + 0.2 * grit).lerp(rockDeep, 0.25 * ss(0.2, 0.6, N.n2(i * 0.5, v * 5 + 7)) * (kind === KIND.ROCK ? 1 : 0))
+      const melt = 1 - ss(24, 46, bowlY(v))
+      if (melt > 0) { _col.lerp(cloudMist, melt * 0.85); ao = lerp(ao, 1, melt) }
       void th
-      return out(_col, kind, ao, 0.92)
+      return out(_col, kind, ao, 0.78 + 0.2 * grit)
     },
   })
-  void bowl
+  // stalactite points hanging from the strata steps (decor only, no collision)
+  {
+    const srng = ctx.rng('stala-' + isle.id), cols = A + 1
+    const n = Math.round(Math.min(26, 8 + r * 0.12) * ctx.tier.foliage)
+    for (let q = 0; q < n; q++) {
+      const j = srng.int(3, 11), i = srng.int(0, A - 1), k = (j * cols + i) * 3
+      const len = srng.range(0.04, 0.1) * r + 2
+      const col = (cf.dark ? DARKSTRATA : STRATA)[srng.int(0, 5)].clone().multiplyScalar(0.6)
+      T.rod([bowl[k], bowl[k + 1] + 0.8, bowl[k + 2]], [bowl[k] + srng.range(-0.5, 0.5), bowl[k + 1] - len, bowl[k + 2] + srng.range(-0.5, 0.5)], srng.range(0.35, 0.9) + len * 0.04, 0.04, 5, { color: [col.r, col.g, col.b], kind: KIND.ROCK, ao: 0.5, jitter: 0.1, collide: false })
+    }
+  }
   // spikes
   const sp = cf.spikes || []
   const rng = ctx.rng('spike-' + isle.id)
@@ -834,7 +854,9 @@ function buildUnderside(G, isle, ctx) {
         const bandF = v * 7 + 1.5 * SN.n2(i * 0.5, 3), band = Math.floor(bandF)
         _col.copy((cf.dark ? DARKSTRATA : STRATA)[pmod(band * 4 + idx * 3 + 1, (cf.dark ? DARKSTRATA : STRATA).length)]).multiplyScalar((0.8 + 0.2 * SN.n2(i * 0.9, v * 8)) * dark * (bandF - band < 0.1 ? 0.65 : 1))
         _col.lerp(rockMid, 0.35 + 0.3 * v).lerp(rockDeep, ss(0.3, 1, v) * 0.7)
-        return out(_col, KIND.ROCK, lerp(0.7, 0.45, v), 0.92)
+        const melt = 1 - ss(24, 46, y0 - len * v)
+        if (melt > 0) _col.lerp(cloudMist, melt * 0.85)
+        return out(_col, KIND.ROCK, lerp(0.7, 0.45, v) * (0.7 + 0.3 * ss(0.1, 0.5, (bandF - band))) + 0.3 * melt, 0.8 + 0.15 * SN.n2(i * 3, v * 30))
       },
     })
     // swing anchors: hooks under the bowl and down the spike

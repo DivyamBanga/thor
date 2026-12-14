@@ -17,13 +17,15 @@ export const COL = {
 const BANNERS = ['#8e3b24', '#7a1f1a', '#2d4a6b', '#3e5b3a', '#d8c9a4', '#6e2f4a']
 const SHIELDS = ['#8e3b24', '#c9a14a', '#2d4a6b', '#d8c9a4', '#3e5b3a', '#7a1f1a', '#1f1f24']
 
+// district identity from the air: noble = verdigris copper + gold leaf, east (thrud) = deep red tile, west = slate blue + turf,
+// craft = charcoal slate + rust, market = festive mix
 const PALS = {
-  noble: { wall: ['#d9c9ac', '#cdb89a', '#e2d5bd'], timber: '#4a3426', roofs: [['#5f8f7a', K.SHINGLE], ['#6a9a86', K.SHINGLE], ['#4d5a6e', K.SHINGLE]], lit: 0.5, gold: 0.7, ban: ['#8e3b24', '#2d4a6b', '#d8c9a4', '#c9a14a'] },
-  thrud: { wall: ['#a39078', '#9a8a74', '#b09a78'], timber: '#3a2a20', roofs: [['#3a3f4c', K.SHINGLE], ['#4d5a6e', K.SHINGLE], ['#2f2a2c', K.SHINGLE], ['#5a4632', K.SHINGLE]], lit: 0.4, gold: 0.15, ban: ['#8e2a1f', '#6a1d17', '#7a1f1a', '#2b2b30'] },
-  west: { wall: ['#b9a07c', '#cdb89a', '#a99272'], timber: '#4a3426', roofs: [['#5b6b2f', K.TURF], ['#5a4632', K.SHINGLE], ['#5b6b2f', K.TURF], ['#4d5a6e', K.SHINGLE]], lit: 0.5, gold: 0.15, ban: ['#3e5b3a', '#d8c9a4', '#8e3b24'] },
-  craft: { wall: ['#a99272', '#8a7a68', '#b9a07c'], timber: '#3a2a20', roofs: [['#3a3f4c', K.SHINGLE], ['#5a4632', K.SHINGLE], ['#2f2a2c', K.SHINGLE]], lit: 0.65, gold: 0.1, ban: ['#8e3b24', '#2b2b30', '#c9a14a'] },
-  market: { wall: ['#cdb89a', '#b9a07c', '#d9c9ac'], timber: '#4a3426', roofs: [['#5a4632', K.SHINGLE], ['#4d5a6e', K.SHINGLE], ['#5f8f7a', K.SHINGLE], ['#8e3b24', K.SHINGLE]], lit: 0.55, gold: 0.35, ban: BANNERS },
-  mid: { wall: ['#cdb89a', '#b9a07c', '#a99272'], timber: '#4a3426', roofs: [['#5a4632', K.SHINGLE], ['#4d5a6e', K.SHINGLE], ['#5b6b2f', K.TURF], ['#5f8f7a', K.SHINGLE]], lit: 0.5, gold: 0.25, ban: BANNERS },
+  noble: { wall: ['#e0d2b4', '#d6c4a4', '#e8dcc4'], timber: '#4a3426', roofs: [['#5f9c86', K.SHINGLE], ['#6fb09a', K.SHINGLE], ['#4f8f7a', K.SHINGLE], ['#3f6f8f', K.SHINGLE]], lit: 0.5, gold: 0.7, ban: ['#2d4a6b', '#d8c9a4', '#c9a14a', '#3f6f8f'], pen: '#2d5f8f', gilt: 0.55 },
+  thrud: { wall: ['#b49a7c', '#a8957c', '#bfa07c'], timber: '#3a2a20', roofs: [['#983a2a', K.SHINGLE], ['#842c22', K.SHINGLE], ['#a64a2e', K.SHINGLE], ['#4d5a6e', K.SHINGLE]], lit: 0.4, gold: 0.15, ban: ['#a82a1f', '#7a1f1a', '#c9742a', '#2b2b30'], pen: '#b02a1c', gilt: 0.12 },
+  west: { wall: ['#c4ab84', '#d2bd9a', '#b69e7a'], timber: '#4a3426', roofs: [['#5b6b2f', K.TURF], ['#4f6f9a', K.SHINGLE], ['#5b6b2f', K.TURF], ['#3f5f8a', K.SHINGLE]], lit: 0.5, gold: 0.15, ban: ['#3e7a4a', '#d8c9a4', '#2d4a6b'], pen: '#3e8a4e', gilt: 0.1 },
+  craft: { wall: ['#a39280', '#8f8274', '#b09f88'], timber: '#3a2a20', roofs: [['#3a3f4c', K.SHINGLE], ['#515a66', K.SHINGLE], ['#a4552e', K.SHINGLE], ['#2f2a2c', K.SHINGLE]], lit: 0.65, gold: 0.1, ban: ['#c9742a', '#2b2b30', '#c9a14a'], pen: '#d0762a', gilt: 0.1 },
+  market: { wall: ['#d6c1a0', '#c4ab84', '#e0cfae'], timber: '#4a3426', roofs: [['#b4462e', K.SHINGLE], ['#3f6f9a', K.SHINGLE], ['#5f9c86', K.SHINGLE], ['#c08a3a', K.SHINGLE]], lit: 0.55, gold: 0.35, ban: BANNERS, pen: '#7a2f6a', gilt: 0.3 },
+  mid: { wall: ['#cdb89a', '#b9a07c', '#a99272'], timber: '#4a3426', roofs: [['#7a5a3a', K.SHINGLE], ['#4d6a8e', K.SHINGLE], ['#5b6b2f', K.TURF], ['#5f9c86', K.SHINGLE], ['#9a3a28', K.SHINGLE]], lit: 0.5, gold: 0.25, ban: BANNERS, pen: '#2d5f8f', gilt: 0.2 },
 }
 const DISTRICTS = [
   { id: 'noble', x: 60, z: -340, r: 400 },
@@ -69,6 +71,18 @@ export function finial(b, x, y, z, h, st) {
   b.sphere(x, y + h * 0.35, z, 0.55, 0.55, 0.55, 8, 6, st)
   b.box(x, y + h * 0.78, z, 0.08, 1.1, 1.3, st)
 }
+// swallow-tailed pennant on a thin pole above a finial; streams along +x so the skyline reads as one wind
+export function pennant(g, x, y, z, len, h, col) {
+  const { F, K: KB } = g
+  F.rod([x, y, z], [x, y + len * 0.55, z], 0.13, 0.07, 4, { kind: K.GOLD, color: COL.gold })
+  const top = y + len * 0.55 - 0.3, st = { kind: K.CLOTH, color: col, jitter: 0.05 }, N = 3
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N, t1 = (i + 1) / N
+    const d0 = -t0 * t0 * h * 0.5, d1 = -t1 * t1 * h * 0.5, h0 = h * (1 - t0 * 0.55), h1 = h * (1 - t1 * 0.55)
+    KB.quad([x + len * t0, top + d0 - h0, z], [x + len * t1, top + d1 - h1, z], [x + len * t1, top + d1, z], [x + len * t0, top + d0, z], st)
+  }
+  KB.quad([x, top - h * 0.12, z], [x + len, top - h * 0.5 - h * 0.06, z], [x + len, top - h * 0.5, z], [x, top, z], { kind: K.CLOTH, color: '#d9ac48' })
+}
 export function winGlow(F, x, y, w, h, z, lit, glow = 1.25) {
   F.quad([x - w / 2 - 0.18, y - 0.18, z], [x + w / 2 + 0.18, y - 0.18, z], [x + w / 2 + 0.18, y + h + 0.18, z], [x - w / 2 - 0.18, y + h + 0.18, z], { kind: K.WOOD, color: '#2a1d16' })
   const zz = z + 0.05
@@ -95,8 +109,22 @@ export function radialQuad(b, rad, a, y, w, h, st) {
   b.quad([cx - rx * w / 2, y, cz - rz * w / 2], [cx + rx * w / 2, y, cz + rz * w / 2], [cx + rx * w / 2, y + h, cz + rz * w / 2], [cx - rx * w / 2, y + h, cz - rz * w / 2], st)
 }
 // shingled bell roof on a lathe: base radius rr (eave), height h
+// gold ribs and bands (no collision) so the cone reads as a crafted roof instead of a flat dark cone
+const goldTrim = { kind: K.GOLD, color: COL.gold, collide: false }
 export function bellRoof(b, x, y0, z, rr, h, st, segs = 16) {
-  b.lathe(x, z, [[rr * 1.14, y0 - 0.5], [rr * 1.0, y0 + h * 0.06], [rr * 0.78, y0 + h * 0.3], [rr * 0.5, y0 + h * 0.58], [rr * 0.22, y0 + h * 0.84], [0, y0 + h]], segs, st)
+  const P = [[rr * 1.14, y0 - 0.5], [rr * 1.0, y0 + h * 0.06], [rr * 0.78, y0 + h * 0.3], [rr * 0.5, y0 + h * 0.58], [rr * 0.22, y0 + h * 0.84], [0, y0 + h]]
+  b.lathe(x, z, P, segs, st)
+  const lerp = (i, t) => [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t]
+  const o = 0.1 + rr * 0.012
+  for (const [i, t0, t1] of [[0, 0.35, 0.75], [2, 0.45, 0.6]]) {
+    const a = lerp(i, t0), c = lerp(i, t1)
+    b.lathe(x, z, [[a[0] + o, a[1]], [c[0] + o, c[1]]], segs, goldTrim)
+  }
+  const nr = rr > 2.4 ? 8 : 6
+  for (let k = 0; k < nr; k++) {
+    const an = (k + 0.5) / nr * PI * 2, ca = Math.cos(an), sa = Math.sin(an)
+    b.tube([0, 1, 2, 3, 4].map((i) => [x + ca * (P[i][0] + o), P[i][1] + 0.05, z + sa * (P[i][0] + o)]).concat([[x, y0 + h - 0.1, z]]), 0.11 + rr * 0.025, 3, goldTrim)
+  }
 }
 // roof with a curved (dished) ridge along local x. y = wall top, rise = ridge height above y.
 export function curvedRoof(b, W, D, y, rise, sag, st, o = {}) {
@@ -127,7 +155,7 @@ export function curvedRoof(b, W, D, y, rise, sag, st, o = {}) {
   // ridge beam
   const pts = []
   for (let i = 0; i <= N; i++) { const t = i / N; pts.push([-W / 2 - ovE + len * t, ry(t) + 0.15, 0]) }
-  b.tube(pts, 0.42, 5, o.ridge ?? { kind: K.WOOD, color: COL.timberD }, { capEnd: true })
+  b.tube(pts, o.ridge ? 0.62 : 0.42, 5, o.ridge ?? { kind: K.WOOD, color: COL.timberD }, { capEnd: true })
   return { left: [-W / 2 - ovE, ry(0)], right: [W / 2 + ovE, ry(1)], mid: ry(0.5) }
 }
 
@@ -179,7 +207,10 @@ function portal(g, x, w, h, z, pal, roof) {
 // ---------------------------------------------------------------------------------------------
 // building archetypes. Local frame: centre of footprint, floor y = 0, facade on +z.
 // ---------------------------------------------------------------------------------------------
+const goldLeaf = { kind: K.SHINGLE, color: '#d9aa45', jitter: 0.04 }
+const gildRidge = { kind: K.GOLD, color: COL.gold }
 function roofStyle(s, r) {
+  if (s.goldRoof) return goldLeaf
   const [c, kind] = s.roof
   return { kind, color: c, jitter: 0.08 }
 }
@@ -193,7 +224,7 @@ function longhall(g, s, r) {
   B.box(0, 1.8 + (H - 1.8) / 2, 0, W, H - 1.8, D, s.stoneWalls ? stoneSt(s) : timberSt(s), { bottom: false })
   const roof = roofStyle(s, r)
   const rise = D * 0.46, sag = D * 0.13
-  const info = curvedRoof(B, W, D, H, rise, sag, roof, { ov: 1.5, ovE: 1.4, n: Math.max(6, Math.round(W / 6)) })
+  const info = curvedRoof(B, W, D, H, rise, sag, roof, { ov: 1.5, ovE: 1.4, n: Math.max(6, Math.round(W / 6)), ridge: s.gilt ? gildRidge : undefined })
   allFaces(g, W, D, H, { bay: 4.5, post: pal.timber, rows: [3.2], lit: s.lit, ww: 1.0, wh: 1.5, stone: COL.limeL, course: 1.9, shields: s.shields ? H - 1.4 : null, skipX: s.px, skipW: 3.5 }, r)
   portal(g, s.px, 3.2, 4.4, D / 2, pal, roof)
   const gst = { kind: K.WOOD, color: COL.timberD }
@@ -233,7 +264,7 @@ function staveHall(g, s, r) {
     allFaces(g, w, d, yb + ht, { post: pal.timber, rows: [yb + 1.6], lit: s.lit, ww: 0.9, wh: 1.4, bay: 5, posts: false, skipW: 0 }, r)
     F.box(0, yb + ht + 0.2, 0, w + 0.8, 0.5, d + 0.8, { kind: K.WOOD, color: COL.timberD })
     B.push(0, yb + ht, 0, PI / 2)
-    const info = curvedRoof(B, d, w, 0, rise, 0.8 + t * 0.2, roof, { ov: 1.8, ovE: 1.8, n: Math.max(4, Math.round(d / 7)) })
+    const info = curvedRoof(B, d, w, 0, rise, 0.8 + t * 0.2, roof, { ov: 1.8, ovE: 1.8, n: Math.max(4, Math.round(d / 7)), ridge: s.gilt ? gildRidge : undefined })
     B.pop()
     // after yaw PI/2 local x -> world -z, so left end is +z (front)
     crossedGable(F, 0, yb + ht + info.left[1] + 0.3, d / 2 + 1.8, 1.0 - t * 0.05, gst, PI / 2)
@@ -249,6 +280,7 @@ function staveHall(g, s, r) {
   B.cylinder(0, topY - 0.5, 0, 1.9, 1.7, 3.2, 8, { kind: K.SHINGLE, color: s.pal.timber })
   bellRoof(B, 0, topY + 2.7, 0, 1.9, 7.5, roof, 8)
   finial(F, 0, topY + 10, 0, 4.5, trimGold)
+  if (s.pennon) pennant(g, 0, topY + 14.3, 0, 11, 4, pal.pen)
   s.top = topY + 14; s.eave = h0
 }
 
@@ -337,6 +369,7 @@ function roundTower(g, s, r) {
     F.pop()
   }
   finial(F, 0, y2 + h2 - 0.3, 0, 4.5 + R * 0.3, trimGold)
+  if (s.pennon) pennant(g, 0, y2 + h2 + 4.2 + R * 0.3, 0, 12 + R * 0.5, 4.2, pal.pen)
   const rh = y2 + h2 - (H + hb)
   // hanging banners
   const nbn = r.int(1, 3)
@@ -417,6 +450,10 @@ function squareTower(g, s, r) {
   for (let k = 0; k < 4; k++) { pushAll(g, 0, 0, 0, k * PI / 2); winGlow(F, 0, yl + 0.9, 1.2, 2.4, wl / 2 + 0.04, true, s.beacon ? 2 : 1.4); popAll(g) }
   frustum(B, yl + 4.4, wl * 1.5, 0.05, wl * 2.0, s.roofSt)
   finial(F, 0, yl + 4.4 + wl * 2.0 - 0.4, 0, 4.0 + hw * 0.25, trimGold)
+  if (s.pennon) pennant(g, 0, yl + 4.4 + wl * 2.0 + 3.6 + hw * 0.25, 0, 11, 4, pal.pen)
+  for (const [y0, wa, wb, hh] of [[yr, we, wm, h1], [yr + h1, wm, wm * 0.34, h2 * 0.5], [yl + 4.4, wl * 1.5, 0.05, wl * 2.0]]) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.tube([[sx * wa / 2 * 1.01, y0, sz * wa / 2 * 1.01], [sx * wb / 2 * 1.01, y0 + hh, sz * wb / 2 * 1.01]], 0.3, 4, goldTrim)
+  }
   s.eave = H + 1.2 + hs; s.top = yl + 4.4 + wl * 2.0 + 4 + hw * 0.25
 }
 
@@ -470,6 +507,10 @@ function keep(g, s, r) {
   }
   const rise = Wt * 0.55
   B.hipRoof(0, top + 4.4, 0, Wt + 3, Dt + 3, rise, roof, { overhang: 1.6, ridge: Math.max(1, (Dt - Wt) / 2 + Wt * 0.18) })
+  if (s.gilt) {
+    const rg = Math.max(1, (Dt - Wt) / 2 + Wt * 0.18)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.tube([[sx * (Wt / 2 + 3.1), top + 3.7, sz * (Dt / 2 + 3.1)], [0, top + 4.5 + rise, sz * rg]], 0.4, 4, gildRidge)
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (Wt / 2 + 0.4), z = sz * (Dt / 2 + 0.4)
     B.cylinder(x, top - 4, z, 3.0, 2.8, 11, 10, stone, { capTop: true })
@@ -479,6 +520,7 @@ function keep(g, s, r) {
   const bn = r.pick(pal.ban)
   for (const sx of [-1, 1]) banner(g, sx * W * 0.3, 7, D / 2 + 0.3, 3.4, Math.min(16, h1 * 0.5), bn, true)
   finial(F, 0, top + 4.4 + rise - 0.5, 0, 5.5, trimGold)
+  pennant(g, 0, top + 4.4 + rise + 5, 0, 15, 5, pal.pen)
   s.top = top + 4.4 + rise; s.eave = top
 }
 
@@ -644,6 +686,29 @@ function fountain(g, x, y, z) {
     F.rod([Math.cos(a) * 4.0, 9.2, Math.sin(a) * 4.0], [Math.cos(a) * 6.4, 6.4, Math.sin(a) * 6.4], 0.12, 0.08, 4, { kind: K.PLAIN, color: '#a9e0ea', glow: 0.4 })
   }
   popAll(g)
+}
+
+// district-coloured plaza paving: concentric rings, marble spokes and planted beds. Flat, thin, non-colliding.
+const SQCOL = { noble: ['#e4dac4', '#35597a', ['#6a9a3a', '#c9a14a']], thrud: ['#cdb09a', '#9a3224', ['#a8421f', '#9a6a22']], west: ['#cfc5aa', '#3f5f85', ['#5f8a2f', '#7a9a34']], craft: ['#b3aa9b', '#c9742a', ['#7a8a3a', '#9a6a22']], market: ['#e2d3b4', '#7a2f6a', ['#6a9a3a', '#a8421f']], mid: ['#d5c8ae', '#2d5f8f', ['#5f8a2f', '#9a6a22']] }
+function paving(g, x, gh, z, rad, dn, rr) {
+  const { F, K: KB } = g, [base, acc, leaves] = SQCOL[dn]
+  const disc = (r, h, st) => F.cylinder(x, gh + 0.3, z, r, r, h, 24, st, { capTop: true, capBottom: false })
+  disc(rad - 4.6, 0.08, { kind: K.STONE, color: base })
+  disc(rad - 6.2, 0.11, { kind: K.MARBLE, color: '#ece3d0' })
+  disc(rad - 7.8, 0.14, { kind: K.STONE, color: acc })
+  disc(rad - 8.8, 0.17, { kind: K.MARBLE, color: '#e4dac4' })
+  const y = gh + 0.5
+  for (let k = 0; k < 8; k++) {
+    const a = k * PI / 4, ux = Math.cos(a), uz = Math.sin(a), px = -uz * 0.7, pz = ux * 0.7
+    const r0 = 9, r1 = rad - 4.8
+    F.quad([x + ux * r0 - px, y, z + uz * r0 - pz], [x + ux * r1 - px, y, z + uz * r1 - pz], [x + ux * r1 + px, y, z + uz * r1 + pz], [x + ux * r0 + px, y, z + uz * r0 + pz], { kind: K.MARBLE, color: '#efe6d2' })
+    F.quad([x + ux * r0 + px, y, z + uz * r0 + pz], [x + ux * r1 + px, y, z + uz * r1 + pz], [x + ux * r1 - px, y, z + uz * r1 - pz], [x + ux * r0 - px, y, z + uz * r0 - pz], { kind: K.MARBLE, color: '#efe6d2' })
+    const b = a + PI / 8, bx = x + Math.cos(b) * rad * 0.62, bz = z + Math.sin(b) * rad * 0.62
+    F.cylinder(bx, gh + 0.3, bz, 2.7, 2.7, 0.9, 10, { kind: K.STONE, color: COL.limeL }, { capTop: true, capBottom: false })
+    F.cylinder(bx, gh + 0.3, bz, 2.3, 2.3, 1.05, 10, { kind: K.TURF, color: '#5f7a2f' }, { capTop: true, capBottom: false })
+    F.rod([bx, gh + 1.3, bz], [bx, gh + 4.4, bz], 0.28, 0.2, 5, { kind: K.WOOD, color: COL.timberD })
+    KB.sphere(bx, gh + 5.8, bz, 1.9, 1.7, 1.9, 8, 6, { kind: K.LEAF, color: leaves[rr.next() < 0.7 ? 0 : 1], jitter: 0.1 })
+  }
 }
 
 function carvedPillar(g, x, y, z, h) {
@@ -833,7 +898,7 @@ export async function build(ctx) {
     if (inwall < 130) H = Math.min(H, rng.range(55, 92))
     const rs = rng.pick(pal.roofs)
     const copper = rng.chance(dn === 'noble' ? 0.5 : 0.1)
-    const roofSt = copper ? { kind: K.SHINGLE, color: rng.pick(['#5f8f7a', '#6a9a86', '#4f8270']), jitter: 0.05 } : { kind: rs[1] === K.TURF ? K.SHINGLE : rs[1], color: rs[1] === K.TURF ? COL.shingle : rs[0], jitter: 0.08 }
+    const roofSt = copper ? { kind: K.SHINGLE, color: rng.pick(['#5f9c86', '#6fb09a', '#4f8f7a']), jitter: 0.05 } : { kind: rs[1] === K.TURF ? K.SHINGLE : rs[1], color: rs[1] === K.TURF ? COL.shingle : rs[0], jitter: 0.08 }
     const tt = rng.next()
     if (tt < 0.28) {
       const kw = rng.range(20, 30)
@@ -901,10 +966,12 @@ export async function build(ctx) {
   await ctx.yield()
 
   // ---- squares drawing ----
+  const sqr = ctx.rng('sqfx')
   for (const sq of squares) {
     const gh = groundHeight(sq.x, sq.z)
     B.cylinder(sq.x, gh - 3, sq.z, sq.r + 0.6, sq.r + 0.6, 3.3, 20, { kind: K.STONE, color: '#a89d88', aoLow: 0.5 }, { capTop: true })
     B.cylinder(sq.x, gh - 2.2, sq.z, sq.r - 4, sq.r - 4, 2.55, 20, { kind: K.STONE, color: '#b6ab94' }, { capTop: true })
+    paving(g, sq.x, gh, sq.z, sq.r, districtAt(sq.x, sq.z), sqr)
     if (sq.kind === 'fountain') fountain(g, sq.x, gh + 0.4, sq.z)
     else statue(g, sq.x, gh + 0.4, sq.z, sq.yaw, sq.god, rng)
     anchors.cylinder(sq.x, gh, sq.z, 3.5, 32)
@@ -916,7 +983,12 @@ export async function build(ctx) {
   let count = 0
   for (const it of items) {
     const base = it.base
-    const r = ctx.rng('bld' + count++)
+    const r = ctx.rng('bld' + count)
+    const fx = ctx.rng('fx' + count++) // separate stream so decor never shifts the placement or apple rolls
+    it.gilt = fx.chance(it.pal.gilt)
+    it.pennon = fx.chance(it.dn === 'noble' ? 0.7 : 0.5)
+    it.goldRoof = it.gilt && it.dn === 'noble' && it.type !== 'house' && fx.chance(0.55)
+    if (it.goldRoof && it.roofSt) it.roofSt = goldLeaf
     pushAll(g, it.x, base, it.z, it.yaw)
     // foundation down to the lowest ground
     const fd = base - it.gmin + 4
@@ -1038,4 +1110,6 @@ export async function build(ctx) {
     ctx.layout.VIEWS.boulevard = [[q0.x + 8, groundHeight(q0.x, q0.z) + 14, q0.z + 6], [q1.x, groundHeight(q1.x, q1.z) + 30, q1.z]]
   }
   ctx.layout.VIEWS.cityMid = [[340, 420, 360], [150, 340, 110]]
+  ctx.layout.VIEWS.cityNoble = [[260, 470, -130], [60, 340, -340]]
+  ctx.layout.VIEWS.cityPlaza = [[120, 400, 60], [30, 330, -40]]
 }

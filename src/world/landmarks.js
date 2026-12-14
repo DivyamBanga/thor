@@ -54,6 +54,43 @@ function skirt(B, X, Z, y, rOut, rIn, h, segs, top, under) {
   const pu = pr.map(([r, yy]) => [Math.max(0.1, r - 0.4), yy - 1.1]).reverse()
   B.lathe(X, Z, pu, segs, under)
 }
+// chamfered block (octagonal prism): w x d footprint with corners cut by c, from y0 up h
+function bev(B, cx, y0, cz, w, d, h, c, style, opts) {
+  const x = w / 2, z = d / 2
+  B.prism([[-x + c, -z], [x - c, -z], [x, -z + c], [x, z - c], [x - c, z], [-x + c, z], [-x, z - c], [-x, -z + c]].map(([px, pz]) => [cx + px, cz + pz]), y0, y0 + h, style, opts)
+}
+// frustum with a rectangular section (half sizes w0,d0 at y0 shrinking to w1,d1 at y0+h)
+function frust(B, cx, y0, cz, w0, d0, w1, d1, h, style) {
+  const y1 = y0 + h, c = (x, y, z) => [cx + x, y, cz + z]
+  B.quad(c(-w0, y0, d0), c(w0, y0, d0), c(w1, y1, d1), c(-w1, y1, d1), style)
+  B.quad(c(w0, y0, -d0), c(-w0, y0, -d0), c(-w1, y1, -d1), c(w1, y1, -d1), style)
+  B.quad(c(w0, y0, d0), c(w0, y0, -d0), c(w1, y1, -d1), c(w1, y1, d1), style)
+  B.quad(c(-w0, y0, -d0), c(-w0, y0, d0), c(-w1, y1, d1), c(-w1, y1, -d1), style)
+  B.quad(c(-w1, y1, d1), c(w1, y1, d1), c(w1, y1, -d1), c(-w1, y1, -d1), style)
+}
+// carved knotwork band facing local +z: dark ground, gilt rails, alternating gilt lozenges and dark inlay links
+function knot(B, x, y, z, yaw, len, h, gold, dark) {
+  B.push(x, y, z, yaw)
+  B.box(0, 0, 0, len, h, 0.1, dark)
+  for (const sy of [-1, 1]) B.box(0, sy * h * 0.44, 0.02, len, h * 0.12, 0.14, gold)
+  const n = Math.max(1, Math.round(len / (h * 1.5)))
+  for (let i = 0; i < n; i++) {
+    const cx = ((i + 0.5) / n - 0.5) * len
+    B.push(cx, 0, 0.03, 0, 0, Math.PI / 4)
+    B.box(0, 0, 0, h * 0.52, h * 0.52, 0.12, gold)
+    B.box(0, 0, 0.03, h * 0.26, h * 0.26, 0.12, dark)
+    B.pop()
+    if (i < n - 1) B.box(cx + len / n / 2, 0, 0.03, len / n * 0.3, h * 0.14, 0.12, gold)
+  }
+  B.pop()
+}
+// the same band wound round a round plinth
+function knotRing(B, cx, y, cz, r, n, h, gold, dark) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU, w = TAU * r / n * 1.02
+    B.boxYaw(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 0.22, h, w, -a, i % 2 ? gold : dark)
+  }
+}
 function raven(B, x, y, z, yaw, s, base = true) {
   const gold = st(C.gold, KIND.GOLD, NO)
   const body = st('#23242f', KIND.PLAIN, { jitter: 0.03, rough: 0.35, collide: false })
@@ -289,7 +326,7 @@ async function hlidskjalf(ctx, B) {
     const inlay = st('#d4aa58', KIND.GOLD, NO)
     const slab = st('#8c7f93', KIND.STONE, NO)
     const glyph = st('#ffd98a', KIND.RUNE, { glow: 0.55, collide: false })
-    const W = 6.2
+    const W = 6.2, plinthInk = st('#2a1a14', KIND.PAINT, NO)
     let [px, pz] = at(17.4)
     B.boxYaw(px, TOP - 0.8, pz, 10.8, 1.6, W, -a, deck)
     // inlaid panel with a gold frame, a rune-ticked spine and a sun medallion at the tip
@@ -321,6 +358,14 @@ async function hlidskjalf(ctx, B) {
         B.boxYaw(dx, TOP - 0.55, dz, 0.5, 0.5, 0.3, -a, i % 2 ? gold : stone2)
       }
     }
+    // worked stone edge: a low gilt-studded kerb along the lip and a knotwork frieze down each flank
+    for (const side of [-1, 1]) {
+      const [ex, ez] = at(17.4, side * (W / 2 - 0.2))
+      B.boxYaw(ex, TOP + 0.1, ez, 10.8, 0.2, 0.4, -a, st('#cdb995', KIND.STONE, NO))
+      for (let i = 0; i < 6; i++) { const [sx2, sz2] = at(12.9 + i * 1.9, side * (W / 2 - 0.2)); B.boxYaw(sx2, TOP + 0.23, sz2, 0.26, 0.08, 0.5, -a, gold) }
+      const [fx, fz] = at(17.4, side * (W / 2 + 0.01))
+      knot(B, fx, TOP - 1.18, fz, side > 0 ? -a : -a + Math.PI, 10.2, 0.55, gold, plinthInk)
+    }
     // stepped corbels under the deck, shrinking toward the tip
     for (let k = 0; k < 3; k++) {
       const len = 8.4 - k * 2.6
@@ -337,8 +382,12 @@ async function hlidskjalf(ctx, B) {
     const GS = 3.0, PH = 14.6
     for (const s of [-GS, GS]) {
       const [qx, qz] = lat(s)
-      B.box(qx, TOP + 0.45, qz, 0.9, 0.9, 0.9, stone2)
-      B.box(qx, TOP + 1.05, qz, 1.1, 0.3, 1.1, gold)
+      // carved plinth: stepped chamfered tiers, knotwork on all four faces, gilt coping, flared shaft foot
+      bev(B, qx, TOP, qz, 1.25, 1.25, 0.3, 0.3, stone2)
+      bev(B, qx, TOP + 0.3, qz, 0.94, 0.94, 0.64, 0.22, stone)
+      bev(B, qx, TOP + 0.94, qz, 1.14, 1.14, 0.2, 0.28, gold)
+      for (const [fx, fz] of [[ca, sa], [-ca, -sa], [-sa, ca], [sa, -ca]]) knot(B, qx + fx * 0.48, TOP + 0.62, qz + fz * 0.48, Math.atan2(fx, fz), 0.7, 0.42, gold, plinthInk)
+      B.cylinder(qx, TOP + 1.14, qz, 0.42, 0.26, 0.34, 8, gold, { capTop: false })
       B.cylinder(qx, TOP + 1.2, qz, 0.24, 0.17, PH - 1.2, 8, timber, { capTop: true })
       // rune bands and gold collars up the shaft
       for (let h = 3; h < PH - 1; h += 3) {
@@ -469,6 +518,7 @@ async function gladsheim(ctx, B) {
   const X = L.x, Z = L.z, y0 = L.pad
   ctx.layout.VIEWS.gladsheim = [[X - 120, y0 + 52, Z + 110], [X, y0 + 34, Z]]
   ctx.layout.VIEWS.gladsheimInside = [[X - 8, y0 + 16, Z + 40], [X, y0 + 12, Z - 14]]
+  ctx.layout.VIEWS.gladsheimThrone = [[X + 7, y0 + 13.5, Z - 8], [X - 1, y0 + 14.5, Z - 24]]
   const stone = st(C.stone, KIND.STONE, { aoLow: 0.5, jitter: 0.03 })
   const capS = st('#d9c8a6', KIND.STONE, { aoLow: 0.8 })
   const gold = st('#d9a843', KIND.GOLD, { jitter: 0.03 })
@@ -549,22 +599,52 @@ async function gladsheim(ctx, B) {
   anchors.point(X, APEX + 24, Z, 3)
   anchors.cylinder(X, APEX - 6, Z, 3, 26)
   pois.push({ type: 'apple-spot', x: X, y: APEX + 12, z: Z + 10 })
-  // 13 high seats in a ring
+  // 13 high seats in a ring: carved crested backs, beast-headed arms, footstool and step; the chief seat is gilded
+  const backG = new THREE.ExtrudeGeometry(new THREE.Shape([[-1.9, 0], [1.9, 0], [1.9, 5.2], [1.3, 5.9], [1.3, 7.5], [0.5, 8.1], [0, 9.9], [-0.5, 8.1], [-1.3, 7.5], [-1.3, 5.9], [-1.9, 5.2]].map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth: 0.7, bevelEnabled: true, bevelSize: 0.16, bevelThickness: 0.16, bevelSegments: 1, curveSegments: 1 })
+  backG.translate(0, 0, -0.35)
+  const walnut = '#6a4128', ink = st('#2a1a14', KIND.PAINT, NO)
+  const cushion = st('#a84a2e', KIND.CLOTH, NO), runeG = st('#ffd98a', KIND.RUNE, { glow: 1.4, collide: false })
+  const lampG = st('#ffb85a', KIND.PLAIN, { glow: 2.2, collide: false })
   for (let k = 0; k < 13; k++) {
     const a = (k / 13) * TAU - Math.PI / 2
     const big = k === 0
     const s = big ? 1.5 : 1.0
+    const frame = big ? goldN : st(walnut, KIND.WOOD, { jitter: 0.04, collide: false })
+    const trim = st('#e0b04a', KIND.GOLD, { jitter: 0.04, collide: false })
     B.push(X + Math.cos(a) * 24, F, Z + Math.sin(a) * 24, outYaw(a) + Math.PI, 0, 0, s, s, s)
-    B.box(0, 0.5, 0, 6, 1.0, 5, st(C.stone2, KIND.STONE, NO))
-    B.box(0, 1.9, 0, 3.2, 1.6, 2.8, gold)
-    B.box(0, 2.9, 0.1, 2.6, 0.4, 2.4, st('#a84a2e', KIND.CLOTH, NO))
-    B.box(0, 5.8, -1.2, 3.6, 6.6, 0.8, big ? gold : st('#e0b04a', KIND.GOLD, { jitter: 0.04, collide: false }))
-    B.box(0, 5.8, -0.76, 2.6, 5.4, 0.1, st('#ffd98a', KIND.RUNE, { glow: 1.2, collide: false }))
-    for (const sx of [-1, 1]) { B.box(sx * 1.9, 2.9, 0.1, 0.5, 0.9, 2.6, goldN); B.sphere(sx * 1.9, 3.5, 1.3, 0.45, 0.45, 0.45, 5, 4, goldN) }
-    B.sphere(0, 9.7, -1.2, 0.9, 0.9, 0.9, 6, 4, goldN)
-    B.rod([0, 9.4, -1.2], [0, 12.4, -1.2], 0.3, 0.0, 5, goldN, { capTop: false })
+    // stepped plinth and footstool
+    bev(B, 0, 0, 0, 7.0, 5.8, 0.55, 0.45, st(C.stone2, KIND.STONE, { aoLow: 0.5 }))
+    bev(B, 0, 0.55, -0.4, 5.8, 4.6, 0.45, 0.4, capS)
+    bev(B, 0, 1.0, -0.4, 5.9, 4.7, 0.1, 0.4, goldN)
+    bev(B, 0, 0.55, 2.4, 2.8, 1.0, 0.5, 0.25, frame)
+    B.box(0, 1.07, 2.4, 2.2, 0.1, 0.7, cushion)
+    // seat block, cushion, carved front
+    bev(B, 0, 1.1, -0.3, 3.5, 3.1, 1.5, 0.4, frame)
+    knot(B, 0, 1.85, 1.28, 0, 2.7, 0.7, goldN, ink)
+    for (const sy of [1.12, 2.55]) bev(B, 0, sy - 0.04, -0.3, 3.7, 3.3, 0.1, 0.42, trim)
+    bev(B, 0, 2.6, -0.3, 2.9, 2.6, 0.3, 0.3, cushion)
+    // arms ending in beast heads
+    for (const sx of [-1, 1]) {
+      bev(B, sx * 1.95, 2.6, -0.3, 0.7, 2.7, 0.8, 0.2, frame)
+      B.box(sx * 1.95, 3.42, -0.3, 0.85, 0.1, 2.85, trim)
+      dragonHead(B, sx * 1.95, 3.1, 1.3, sx * 0.12, 0.1, 0.3, big ? C.gold : walnut, C.gold)
+    }
+    // tall back: stepped crown, knotwork band, rune glyphs, crest
+    _m.compose(_p.set(0, 2.3, -1.95), _q.identity(), _one.set(1, 0.85, 1)); B.geometry(backG, frame, _m); _one.set(1, 1, 1)
+    knot(B, 0, 4.1, -1.43, 0, 2.9, 0.6, goldN, ink)
+    knot(B, 0, 8.1, -1.43, 0, 1.9, 0.45, goldN, ink)
+    runeRow(B, 0, 6.3, -1.42, 0, 3, 0.62, 1.1, 'th' + k, 2.4)
+    knot(B, 0, 4.9, -2.47, Math.PI, 3.0, 0.7, goldN, ink)
+    B.push(0, 7.0, -2.48, 0, Math.PI / 2); B.cylinder(0, 0, 0, 1.0, 1.0, 0.1, 14, trim, { capTop: true }); B.cylinder(0, -0.02, 0, 0.55, 0.55, 0.1, 10, ink, { capTop: true }); B.pop()
+    B.sphere(0, 11.15, -1.95, 0.5, 0.5, 0.5, 6, 4, lampG) // an amber lamp-orb crest: the seats still read at night
+    B.rod([0, 11.4, -1.95], [0, 13.0, -1.95], 0.25, 0.0, 5, goldN, { capTop: false })
+    for (const sx of [-1, 1]) {
+      if (!big) { B.rod([sx * 2.15, 2.3, -1.95], [sx * 2.15, 8.9, -1.95], 0.3, 0.26, 6, frame); B.rod([sx * 2.15, 8.8, -1.95], [sx * 2.15, 10.4, -1.95], 0.3, 0.0, 6, goldN, { capTop: false }) }
+      B.sphere(sx * 2.15, 3.6, -1.95, 0.4, 0.4, 0.4, 6, 4, goldN)
+    }
     if (big) {
-      for (const sx of [-1, 1]) { B.cylinder(sx * 2.4, 0, -2.0, 0.3, 0.3, 11, 6, goldN); dragonHead(B, sx * 2.4, 11.4, -1.4, 0, 0.3, 0.9) }
+      for (const sx of [-1, 1]) { bev(B, sx * 2.4, 0.6, -2.0, 0.7, 0.7, 10.6, 0.15, frame); B.box(sx * 2.4, 5.0, -1.64, 0.5, 0.9, 0.1, runeG); dragonHead(B, sx * 2.4, 11.4, -1.4, 0, 0.3, 0.9) }
       B.gableRoof(0, 11, -0.8, 6.6, 4.4, 3.2, st(C.gold, KIND.GOLD, NO), { overhang: 0.8 })
     }
     B.pop()
@@ -721,6 +801,7 @@ async function forge(ctx, B) {
   const { anchors, pois } = ctx
   const X = L.x, Z = L.z, y0 = L.pad
   ctx.layout.VIEWS.forge = [[X + 110, y0 + 46, Z + 120], [X, y0 + 22, Z - 20]]
+  ctx.layout.VIEWS.forgeHearth = [[X + 2, y0 + 12, Z + 34], [X - 24, y0 + 10, Z + 8]]
   ctx.layout.VIEWS.forgeClose = [[X + 22, y0 + 10, Z + 52], [X, y0 + 6, Z - 10]]
   const rng = ctx.rng('forge')
   const rock = st('#7a6c5e', KIND.STONE, { aoLow: 0.35, jitter: 0.06 })
@@ -738,7 +819,9 @@ async function forge(ctx, B) {
 
   // forecourt: dark cobbles and soot
   B.cylinder(X, y0 - 0.1, Z, 62, 62, 0.5, 32, st('#8f8272', KIND.STONE, { jitter: 0.03, aoLow: 0.9 }), { capTop: true })
-  B.cylinder(X, y0 + 0.35, Z - 2, 34, 34, 0.08, 28, st('#3b3633', KIND.STONE, NO), { capTop: true })
+  B.cylinder(X, y0 + 0.35, Z - 2, 34, 34, 0.08, 28, st('#7a6e63', KIND.STONE, NO), { capTop: true })
+  B.cylinder(X, y0 + 0.4, Z + 2, 24, 24, 0.08, 24, st('#675c54', KIND.STONE, NO), { capTop: true })
+  B.cylinder(X, y0 + 0.45, Z + 6, 14, 14, 0.08, 20, st('#554b45', KIND.STONE, NO), { capTop: true })
 
   const hall = (hx, hz, len, wid, wallH, roofH, yw, roofStyle, nm) => {
     B.push(hx, y0, hz, yw)
@@ -758,6 +841,8 @@ async function forge(ctx, B) {
     for (let k = 0; k < nm2; k++) {
       const fx = (k - (nm2 - 1) / 2) * (wid / nm2) * 0.95
       B.box(fx, 4.7, len / 2 + 0.7, 6.4, 8.4, 1.6, soot)
+      arch(B, 5.4, 5.9, st('#6a5c4e', KIND.STONE, NO), fx, 0.1, len / 2 + 1.51, 0)
+      B.box(fx, 8.5, len / 2 + 1.62, 0.9, 1.1, 0.35, st(C.gold, KIND.GOLD, NO))
       arch(B, 4.6, 5.8, st('#2a1410', KIND.PLAIN, NO), fx, 0.2, len / 2 + 1.55, 0)
       arch(B, 3.8, 5.0, fireO, fx, 0.3, len / 2 + 1.6, 0)
       arch(B, 2.2, 3.4, fireY, fx, 0.4, len / 2 + 1.65, 0)
@@ -779,6 +864,8 @@ async function forge(ctx, B) {
     B.cylinder(cx, yt + 1.4, cz, r1 + 0.1, r1 + 0.1, 0.3, 10, fireO, { capTop: true })
     B.cylinder(cx, yt + 1.4, cz, r1 * 0.55, 0.2, 5.0, 8, st('#ff7a20', KIND.PLAIN, { glow: 2.6, collide: false }), { capTop: false })
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; B.box(cx + Math.cos(a) * (r1 + 1.4), yt - 1.5, cz + Math.sin(a) * (r1 + 1.4), 0.4, 3.4, 0.4, ember) }
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; B.boxYaw(cx + Math.cos(a) * (r0 + 0.1), base + 4 + h * 0.22, cz + Math.sin(a) * (r0 + 0.1), 1.0, h * 0.44, 1.3, -a, rock) }
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; B.boxYaw(cx + Math.cos(a) * (r1 + 1.15), yt + 2.6, cz + Math.sin(a) * (r1 + 1.15), 0.9, 1.1, 1.3, -a, st('#2b2927', KIND.STONE, NO)) }
     anchors.cylinder(cx, base, cz, r0 + 0.5, h + 6)
     anchors.point(cx, yt + 4, cz, 2)
   }
@@ -807,27 +894,95 @@ async function forge(ctx, B) {
     anchors.point(tx, y0 + 76, tz, 2)
     pois.push({ type: 'apple-spot', x: tx, y: y0 + 68, z: tz })
   }
-  // the giant anvil
+  // the giant anvil: horn, face, waisted body and foot on a banded timber stump
   {
     const ax = X, az = Z + 8
+    const steel = st('#3d3e46', KIND.IRON, { jitter: 0.03 })
+    const faceS = st('#70737f', KIND.IRON, { rough: 0.25 })
+    const stump = st('#4a3322', KIND.WOOD, { jitter: 0.05, aoLow: 0.5 })
+    const gilt = st(C.gold, KIND.GOLD, NO), ink = st('#1f1a18', KIND.PAINT, NO)
     B.push(ax, y0, az, 0.35)
-    B.box(0, 2.2, 0, 14, 4.4, 9, rockD, { bottom: false })
-    B.box(0, 6.4, 0, 8.2, 4.0, 5.6, iron)
-    B.box(0, 8.6, 0, 6.4, 1.2, 6.8, iron)
-    B.box(0, 10.8, 0, 22, 3.2, 8.4, st('#3d3e46', KIND.IRON, { jitter: 0.03 }))
-    B.box(0, 12.46, 0, 21.6, 0.2, 8.0, st('#ff6a20', KIND.PLAIN, { glow: 0.7, collide: false }))
-    B.box(0, 12.5, 0, 12, 0.14, 3.2, st('#ff8a40', KIND.PLAIN, { glow: 1.6, collide: false }))
-    B.rod([10.5, 11.0, 0], [23.0, 10.4, 0], 4.2, 0.35, 10, iron)
-    B.box(-11.6, 10.4, 0, 3.2, 2.4, 5.2, iron)
-    // hot ingot and hammer
-    B.box(-1.5, 12.9, 0.5, 7, 0.9, 2.2, st('#ff7a30', KIND.PLAIN, { glow: 2.2, collide: false }))
+    B.cylinder(0, 0, 0, 6.6, 5.6, 5.0, 12, stump, { capTop: true })
+    for (const h of [0.8, 4.0]) { const r = lerp(6.6, 5.6, h / 5) + 0.15; B.cylinder(0, h, 0, r, r, 0.5, 12, ironN, { capTop: false }) }
+    for (let k = 0; k < 6; k++) { const an = k * 1.05 + 0.3; B.rod([Math.cos(an) * 5.4, 2.2, Math.sin(an) * 5.4], [Math.cos(an) * 8.2, 0.0, Math.sin(an) * 8.2], 1.1, 0.4, 5, stump) }
+    bev(B, 0, 5.0, 0, 13, 7.6, 1.3, 0.9, iron)
+    knot(B, 0, 5.65, 3.82, 0, 10.6, 0.9, gilt, ink)
+    frust(B, 0, 6.3, 0, 3.4, 2.5, 2.4, 2.0, 2.2, steel)
+    frust(B, 0, 8.5, 0, 2.4, 2.0, 4.6, 2.9, 1.9, steel)
+    bev(B, 0, 10.4, 0, 14, 6.4, 1.8, 0.8, steel)
+    bev(B, 0, 12.2, 0, 13.6, 5.8, 0.3, 0.4, faceS)
+    B.tube([[6.5, 11.4, 0], [10, 11.0, 0], [14.5, 10.9, 0], [18.5, 11.6, 0], [21.5, 13.0, 0]], (t) => 2.6 * Math.pow(1 - t, 0.8) + 0.2, 8, steel)
+    bev(B, -8.2, 10.8, 0, 3.6, 4.4, 1.4, 0.6, steel)
+    B.box(-4.5, 12.52, 0.9, 0.9, 0.06, 0.9, ink); B.box(-8.2, 12.22, 0, 0.7, 0.06, 0.7, ink)
+    B.box(0, 12.56, 0, 12, 0.08, 3.2, st('#ff8a40', KIND.PLAIN, { glow: 1.4, collide: false }))
+    B.box(-1.5, 12.95, 0.5, 7, 0.9, 2.2, st('#ff7a30', KIND.PLAIN, { glow: 2.2, collide: false })) // hot ingot
     B.pop()
+    // the great hammer leaning on the court: shaped head, banded grip
     B.push(ax - 12, y0, az + 12, -0.5, 0, 0.35)
-    B.rod([0, 0, 0], [0, 17, 0], 0.7, 0.55, 8, timber)
-    B.box(0, 17.6, 0, 9, 4.2, 4.4, iron)
+    B.tube([[0, 0, 0], [0.12, 6, 0], [0, 12, 0], [-0.1, 17, 0]], (t) => 0.8 - 0.2 * t, 6, timber)
+    for (const h of [1.2, 3.2]) B.cylinder(0, h, 0, 0.95, 0.95, 0.5, 8, ironN, { capTop: false })
+    bev(B, 0, 15.5, 0, 9.4, 4.4, 4.2, 0.8, iron)
+    bev(B, -4.9, 15.8, 0, 1.0, 5.0, 3.6, 0.3, steel)
+    B.rod([4.6, 17.6, 0], [7.0, 17.6, 0], 2.0, 0.9, 8, iron)
     B.pop()
     anchors.box(ax, y0 + 8, az, 24, 16, 10, 0.35)
     anchors.point(ax - 12, y0 + 20, az + 12, 2)
+  }
+  // the stone hearth: ember bed, carved hood and tall flue, bellows on a stand, tool rack, quench trough
+  {
+    const hx = X - 24, hz = Z + 8
+    const gilt = st(C.gold, KIND.GOLD, NO), ink = st('#1f1a18', KIND.PAINT, NO)
+    B.push(hx, y0, hz, Math.PI / 2)
+    bev(B, 0, 0, 0, 13, 10, 4.2, 0.9, rockD)
+    bev(B, 0, 4.2, 0, 13.6, 10.6, 0.5, 0.4, st('#8a7d6e', KIND.STONE, { jitter: 0.03 }))
+    bev(B, 0, 4.7, 0.6, 9.8, 6.6, 0.3, 0.7, st('#2a1410', KIND.STONE, NO))
+    bev(B, 0, 5.0, 0.6, 8.8, 5.6, 0.35, 0.6, ember)
+    bev(B, 0, 5.3, 0.6, 5.0, 3.2, 0.05, 0.5, st('#ffb040', KIND.PLAIN, { glow: 2.8, collide: false }))
+    B.flame(-1.7, 5.35, 0.6, 1.2); B.flame(1.9, 5.35, 0.9, 1.0)
+    bev(B, 0, 4.6, -3.9, 12.4, 2.4, 12.4, 0.5, rock)
+    for (const sx of [-1, 1]) { bev(B, sx * 5.7, 4.7, 3.5, 1.7, 1.7, 5.7, 0.4, rock); bev(B, sx * 5.7, 6.2, 3.5, 2.1, 2.1, 0.5, 0.4, gilt) }
+    bev(B, 0, 10.4, -0.4, 13.2, 9.8, 1.4, 0.5, rock)
+    knot(B, 0, 11.1, 4.52, 0, 11, 0.9, gilt, ink)
+    frust(B, 0, 11.8, -0.4, 6.3, 4.8, 2.0, 1.6, 5.2, rock)
+    bev(B, 0, 17, -0.4, 3.8, 3.4, 13, 0.6, rock)
+    for (const y of [20, 25]) bev(B, 0, y, -0.4, 4.4, 4.0, 0.6, 0.6, iron)
+    bev(B, 0, 30, -0.4, 5.4, 5.0, 1.0, 0.8, sootN)
+    B.box(0, 31.2, -0.4, 4.2, 0.3, 3.8, st('#ff8a40', KIND.PLAIN, { glow: 1.6, collide: false }))
+    runeRow(B, 0, 8.2, -2.55, 0, 3, 1.6, 1.3, 'hearth', 1.6, '#ff9a3c')
+    anchors.cylinder(hx, y0, hz, 6, 31)
+    // bellows on a stand, nozzle into the fire
+    B.push(12.2, 4.4, 0.6, -Math.PI / 2)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(sx * 1.4, -2.2, sz * 2.4, 0.7, 4.4, 0.7, timber)
+    B.box(0, -3.4, 0, 3.4, 0.5, 0.5, timber)
+    bev(B, 0, 0, 0, 3.4, 6.6, 0.4, 0.15, timber)
+    frust(B, 0, 0.4, -0.4, 1.5, 3.0, 1.2, 1.0, 1.7, st('#6a4a34', KIND.CLOTH, NO))
+    B.push(0, 2.1, 3.0, 0, 0.28, 0); B.box(0, 0.2, -3.3, 3.4, 0.4, 6.6, timber); B.pop()
+    B.rod([0, 1.0, 3.0], [0, 1.1, 8.0], 0.75, 0.4, 8, ironN)
+    B.rod([0, 3.4, -3.0], [0, 7.0, -4.8], 0.35, 0.3, 5, timber); B.sphere(0, 7.2, -4.9, 0.6, 0.6, 0.6, 6, 4, ironN)
+    B.pop()
+    // tool rack
+    B.push(-10.5, 0, 0, Math.PI / 2)
+    for (const sx of [-1, 1]) B.box(sx * 3.6, 4.75, 0, 0.7, 9.5, 0.7, timber)
+    B.box(0, 9.3, 0, 8, 0.7, 0.8, timber)
+    for (const y of [8.0, 5.0]) B.box(0, y, 0.55, 7.4, 0.35, 0.35, ironN)
+    for (let k = 0; k < 6; k++) {
+      const x = -3.0 + k * 1.2
+      if (k % 3 === 0) { B.rod([x, 7.9, 0.9], [x - 0.35, 3.8, 1.0], 0.18, 0.12, 4, ironN); B.rod([x + 0.5, 7.9, 0.9], [x + 0.85, 3.8, 1.0], 0.18, 0.12, 4, ironN) }
+      else if (k % 3 === 1) { B.rod([x, 7.9, 0.9], [x, 3.2, 0.9], 0.2, 0.18, 4, timber); bev(B, x, 2.4, 0.9, 1.5, 1.1, 1.1, 0.3, iron) }
+      else { B.rod([x, 4.9, 0.9], [x, 1.6, 0.9], 0.2, 0.08, 4, ironN); B.sphere(x, 1.5, 0.9, 0.16, 0.16, 0.16, 4, 3, st('#ff7a20', KIND.PLAIN, { glow: 1.8, collide: false })) }
+    }
+    B.pop()
+    B.pop()
+    // quench trough with a half-quenched blade
+    B.push(X + 14, y0, Z - 5, -0.3)
+    for (const sx of [-1, 1]) bev(B, sx * 5.6, 0, 0, 2.2, 4.6, 1.0, 0.5, rockD)
+    B.box(0, 1.8, 0, 15, 0.4, 5.6, timber)
+    for (const sz of [-1, 1]) B.box(0, 2.9, sz * 2.55, 15, 2.2, 0.5, timber)
+    for (const sx of [-1, 1]) B.box(sx * 7.25, 2.9, 0, 0.5, 2.2, 5.6, timber)
+    for (const x of [-5.5, 0, 5.5]) B.box(x, 2.95, 0, 0.45, 2.45, 5.85, iron)
+    B.box(0, 3.7, 0, 14.2, 0.1, 4.6, st('#35546e', KIND.PLAIN, { rough: 0.05, collide: false }))
+    B.beam([4.5, 5.6, -0.4], [-2.5, 3.6, 0.2], 0.7, 0.25, st('#ff7a30', KIND.PLAIN, { glow: 1.8, collide: false }))
+    B.pop()
   }
   // timber gantry crane with chain and bucket
   {
@@ -873,6 +1028,7 @@ async function thingstead(ctx, B) {
   const X = L.x, Z = L.z, y0 = L.pad
   ctx.layout.VIEWS.thingstead = [[X - 70, y0 + 34, Z + 100], [X, y0 + 34, Z]]
   ctx.layout.VIEWS.idavoll = [[-260, 420, 560], [-20, 320, 300]]
+  ctx.layout.VIEWS.thingsteadStatue = [[X + 8, y0 + 26, Z + 44], [X, y0 + 30, Z]]
   ctx.layout.VIEWS.thingsteadFar = [[X + 190, y0 + 110, Z + 260], [X, y0 + 30, Z]]
   const rng = ctx.rng('thing')
   const stone = st(C.stone, KIND.STONE, { aoLow: 0.5, jitter: 0.03 })
@@ -890,14 +1046,24 @@ async function thingstead(ctx, B) {
   B.cylinder(X, y0 + 1.6, Z, 14.6, 14.4, 0.5, 28, cap, { capTop: true })
   B.cylinder(X, y0 + 2.05, Z, 13.4, 13.4, 0.1, 28, st('#ffd98a', KIND.RUNE, { glow: 0.9, collide: false }), { capTop: true })
   const PT = y0 + 2.2
-  // pedestal with rune bands
-  B.cylinder(X, PT, Z, 8.4, 7.2, 16, 12, stone, { capTop: false })
-  for (let k = 0; k < 3; k++) B.cylinder(X, PT + 3.5 + k * 4.6, Z, 7.9 - k * 0.3, 7.9 - k * 0.3, 1.3, 12, st('#ffd98a', KIND.RUNE, { glow: 1.2, collide: false }), { capTop: false })
-  B.cylinder(X, PT + 15.4, Z, 8.6, 8.6, 1.0, 12, gold, { capTop: true })
-  for (let k = 0; k < 4; k++) {
-    const a = k * Math.PI / 2 + Math.PI / 4
-    dragonHead(B, X + Math.cos(a) * 8.4, PT + 13, Z + Math.sin(a) * 8.4, outYaw(a), 0.25, 2.2, C.timber2, C.gold)
+  // stepped carved plinth: octagonal tiers, knotwork bands, four rune faces, gilt cornice
+  const ink = st('#2a1a14', KIND.PAINT, NO), PH = Math.PI / 8
+  B.cylinder(X, PT, Z, 10.6, 10.2, 1.4, 8, stone2, { capTop: true, phase: PH })
+  B.cylinder(X, PT + 1.4, Z, 8.9, 7.7, 13.2, 8, stone, { capTop: true, phase: PH })
+  B.cylinder(X, PT + 1.3, Z, 9.0, 9.0, 0.3, 8, gold, { capTop: false, phase: PH })
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4, ap = 0.924 * 8.55
+    knot(B, X + Math.cos(a) * (ap + 0.02), PT + 3.2, Z + Math.sin(a) * (ap + 0.02), outYaw(a), 5.0, 0.9, gold, ink)
+    if (k % 2) dragonHead(B, X + Math.cos(a) * 7.9, PT + 11.6, Z + Math.sin(a) * 7.9, outYaw(a), 0.25, 2.0, C.timber2, C.gold)
+    else {
+      const px = X + Math.cos(a) * (ap - 0.25), pz = Z + Math.sin(a) * (ap - 0.25)
+      B.push(px, PT + 8.3, pz, outYaw(a)); B.box(0, 0, 0.1, 4.4, 5.2, 0.14, ink); B.pop()
+      runeRow(B, px + Math.cos(a) * 0.2, PT + 8.3, pz + Math.sin(a) * 0.2, outYaw(a), 2, 1.5, 2.6, 'pl' + k, 1.5)
+      knot(B, X + Math.cos(a) * (ap - 0.45), PT + 12.8, Z + Math.sin(a) * (ap - 0.45), outYaw(a), 4.6, 0.8, gold, ink)
+    }
   }
+  B.cylinder(X, PT + 14.6, Z, 9.7, 9.7, 0.9, 8, stone2, { capTop: true, phase: PH })
+  B.cylinder(X, PT + 15.5, Z, 9.3, 9.3, 0.9, 8, gold, { capTop: true, phase: PH })
   // Geri and Freki, guarding wolves
   for (const sx of [-1, 1]) {
     const wa = sx > 0 ? 0.25 : Math.PI - 0.25
@@ -916,7 +1082,8 @@ async function thingstead(ctx, B) {
   // Odin the Wanderer: tunic, billowing cloak, broad hat, beard, spear Gungnir, two ravens
   {
     const SY = PT + 16.4
-    const tunic = st('#d6c4a0', KIND.MARBLE, { jitter: 0.03 })
+    const tunic = st('#566890', KIND.CLOTH, { jitter: 0.03 })
+    const skin = st('#d9c8a6', KIND.MARBLE, NO)
     const hatN = st('#26324a', KIND.CLOTH, NO)
     const SC = 1.18
     B.push(X, SY, Z, 0.12, 0, 0, SC, SC, SC)
@@ -925,13 +1092,17 @@ async function thingstead(ctx, B) {
     // robe: flared hem, narrow waist, broad chest, with carved vertical folds
     const robe = [[5.9, 1.2], [5.5, 5], [4.5, 10.5], [4.1, 14], [4.9, 19], [4.9, 22.5]]
     B.lathe(0, 0, robe, 16, tunic)
-    for (let k = 0; k < 18; k++) {
-      const a = (k / 18) * TAU
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * TAU
       const fr = (r) => r + 0.25
-      B.tube(robe.map(([r, y]) => [Math.cos(a) * fr(r), y, Math.sin(a) * fr(r)]), 0.3, 4, st('#c9b48c', KIND.MARBLE, NO))
+      B.tube(robe.map(([r, y]) => [Math.cos(a) * fr(r), y, Math.sin(a) * fr(r)]), 0.42, 4, st('#46567a', KIND.CLOTH, NO))
     }
     B.sphere(0, 22.6, 0, 5.2, 2.6, 3.4, 12, 8, tunic)
-    B.cylinder(0, 1.2, 0, 4.8, 4.8, 0.8, 14, st('#ffd98a', KIND.RUNE, { glow: 1.2, collide: false }), { capTop: false })
+    B.cylinder(0, 1.0, 0, 6.15, 6.0, 0.7, 16, gold, { capTop: false })
+    knotRing(B, 0, 3.5, 0, 5.75, 20, 0.9, gold, st('#2a1a14', KIND.PAINT, NO))
+    B.cylinder(0, 13.4, 0, 4.5, 4.4, 0.9, 16, gold, { capTop: false })
+    B.box(0, 13.85, 4.5, 1.8, 1.7, 0.5, gold); B.box(0, 13.85, 4.78, 0.7, 0.7, 0.1, st('#ffd98a', KIND.RUNE, { glow: 1.4, collide: false }))
+    B.sphere(0, 21.2, 3.9, 0.75, 0.75, 0.5, 8, 6, gold)
     // mantle over the shoulders
     B.sphere(0, 23.2, -0.2, 7.8, 2.9, 4.6, 12, 8, st('#3b5380', KIND.CLOTH, NO))
     // cloak: a flowing sheet behind and beside him
@@ -959,7 +1130,9 @@ async function thingstead(ctx, B) {
       }, { collide: sgn > 0 })
     }
     // head, hat, beard
-    B.sphere(0, 28.6, 0.3, 2.9, 3.2, 3.0, 12, 8, st('#d9c8a6', KIND.MARBLE, NO))
+    B.sphere(0, 28.6, 0.3, 2.9, 3.2, 3.0, 12, 8, skin)
+    B.rod([0, 29.0, 3.0], [0, 27.7, 4.4], 0.6, 0.2, 6, skin)
+    B.box(0, 29.9, 2.9, 4.6, 0.5, 0.7, st('#b9bcc4', KIND.MARBLE, NO))
     B.rod([0, 27.8, 1.9], [0, 18.5, 3.6], 2.6, 0.3, 10, st('#b9bcc4', KIND.MARBLE, NO))
     B.sphere(0, 26.6, 2.3, 1.4, 0.6, 1.0, 8, 6, st('#ece4d0', KIND.MARBLE, NO))
     B.sphere(1.1, 29.0, 2.5, 0.38, 0.34, 0.3, 6, 4, st('#9fd8ff', KIND.PLAIN, { glow: 2.6, collide: false }))
@@ -995,15 +1168,15 @@ async function thingstead(ctx, B) {
     pois.push({ type: 'apple-spot', x: X, y: SY + 33 * SC, z: Z })
   }
   anchors.cylinder(X, y0, Z, 22, 4)
-  // ring of standing picture stones (arched slabs), skipping the road mouths
-  const slab = (w, h, d, r) => {
-    const sh = new THREE.Shape()
-    const t = r.range(-0.25, 0.25)
-    sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w * 0.4, h * 0.88); sh.lineTo(w * (0.12 + t * 0.3), h); sh.lineTo(-w * 0.36, h * (0.93 - t * 0.1)); sh.lineTo(-w / 2, 0)
-    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelSize: 0.28, bevelThickness: 0.28, bevelSegments: 1 })
+  // ring of standing picture stones: tapered, irregular, bevelled, with carved rune faces
+  const slab = (w, h, d, r, bt = 0.35) => {
+    const j = (k = 0.12) => r.range(-k, k) * w
+    const pts = [[-w / 2, 0], [w / 2, 0], [w * 0.46 + j() * 0.5, h * 0.3], [w * 0.34 + j(), h * 0.62], [w * 0.26 + j(), h * 0.86], [w * 0.05 + j(), h], [-w * 0.2 + j(), h * 0.93], [-w * 0.3 + j(), h * 0.78], [-w * 0.38 + j(), h * 0.5], [-w * 0.47 + j() * 0.5, h * 0.25]]
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: true, bevelSize: bt, bevelThickness: bt, bevelSegments: 2, curveSegments: 1 })
     g.translate(0, 0, -d / 2)
     return g
   }
+  const inkP = st('#2a1a14', KIND.PAINT, NO)
   let stones = 0
   for (let k = 0; k < 40 && stones < 14; k++) {
     const a = (k / 40) * TAU + 0.2
@@ -1012,23 +1185,31 @@ async function thingstead(ctx, B) {
     if (roadDistance(sx, sz) < 9) continue
     const h = rng.range(15, 23), w = rng.range(3.6, 5.0), d = 2.6
     const yw = outYaw(a) + rng.range(-0.12, 0.12)
-    _q.setFromEuler(new THREE.Euler(rng.range(-0.03, 0.03), yw, rng.range(-0.04, 0.04), 'YXZ'))
+    _q.setFromEuler(new THREE.Euler(rng.range(-0.012, 0.012), yw, rng.range(-0.015, 0.015), 'YXZ'))
     _m.compose(_p.set(sx, y0 - 0.4, sz), _q, _one)
     B.geometry(slab(w, h, d, rng), st(rng.pick(['#bda985', '#c6b391', '#aa9877']), KIND.STONE, { aoLow: 0.5, jitter: 0.05 }), _m)
-    B.push(sx, y0, sz, yw)
-    B.box(0, h * 0.62, d / 2 + 0.05, w * 0.9, 0.8, 0.25, gold)
-    B.box(0, h * 0.42, d / 2 + 0.04, w * 0.62, h * 0.34, 0.12, st('#4a3a2c', KIND.PAINT, NO))
+    const fz = d / 2 + 0.36
+    B.push(_m)
+    B.box(0, h * 0.42, fz, w * 0.52, h * 0.3, 0.12, inkP)
+    runeRow(B, 0, h * 0.42, fz + 0.08, 0, 3, w * 0.14, h * 0.2, 'ts' + k, 1.6)
+    knot(B, 0, h * 0.64, fz, 0, w * 0.5, 0.9, gold, inkP)
+    knot(B, 0, h * 0.16, fz, 0, w * 0.8, 0.9, gold, inkP)
+    knot(B, 0, h * 0.5, -fz, Math.PI, w * 0.5, 0.9, gold, inkP)
     B.pop()
-    runeRow(B, sx + Math.sin(yw) * (d / 2 + 0.2), y0 + h * 0.42, sz + Math.cos(yw) * (d / 2 + 0.2), yw, 3, w * 0.2, h * 0.22, 'ts' + k, 1.6)
     brazier(B, X + Math.cos(a + 0.09) * (r - 7), y0, Z + Math.sin(a + 0.09) * (r - 7), 1.0)
     anchors.cylinder(sx, y0, sz, 2.4, h)
     stones++
   }
   // rune stones to read
+  const rr = ctx.rng('thingrunes')
   for (const [rx, rz] of [[X + 34, Z + 42], [X - 38, Z - 20], [X + 6, Z - 42]]) {
-    B.push(rx, y0, rz, Math.atan2(X - rx, Z - rz))
-    B.box(0, 2.6, 0, 3.4, 5.2, 1.3, st(C.stone2, KIND.STONE, { aoLow: 0.5 }))
-    B.box(0, 2.8, 0.7, 2.2, 3.4, 0.1, st('#ffd98a', KIND.RUNE, { glow: 1.4, collide: false }))
+    _q.setFromEuler(new THREE.Euler(0, Math.atan2(X - rx, Z - rz), 0, 'YXZ'))
+    _m.compose(_p.set(rx, y0 - 0.2, rz), _q, _one)
+    B.geometry(slab(3.6, 5.6, 1.3, rr, 0.25), st(C.stone2, KIND.STONE, { aoLow: 0.5, jitter: 0.04 }), _m)
+    B.push(_m)
+    B.box(0, 2.7, 0.9, 2.2, 3.0, 0.1, inkP)
+    runeRow(B, 0, 2.8, 0.97, 0, 2, 0.9, 1.9, 'rs' + rx, 1.8)
+    knot(B, 0, 4.4, 0.9, 0, 1.8, 0.5, gold, inkP)
     B.pop()
     pois.push({ type: 'rune-spot', x: rx, y: y0, z: rz })
     anchors.cylinder(rx, y0, rz, 1.8, 5.5)

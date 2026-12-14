@@ -164,6 +164,7 @@ node scripts/shot.mjs --views myView,otherView --out shots/<you> --extra "&only=
   | `boostStart` | `{ pos, speed }` | physics |
   | `zip` | `{ from, to, point }` hammer yank | physics |
   | `zipArrive` | `{ pos }` yank finished | physics |
+  | `hammerCatch` | `{ pos, side 'L'\|'R', power 0.6..1 }` the thrown hammer arcs back into a fist (fx sparks, audio 'catch' smack) | thor (view) |
   | `bolt` | `{ from, to, hit, normal }` lightning strike (F) | physics |
   | `boltFail` | `{}` F pressed with too little storm | physics |
   | `nearMiss` | `{ pos, dist, speed }` skimming a surface fast | physics |

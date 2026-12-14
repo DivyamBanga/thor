@@ -13,9 +13,11 @@ import { SFX } from './sfx.js'
 import { createLayers } from './layers.js'
 import { createMusic } from './music.js'
 
-const MUSIC_TRIM = 0.14 // internal trims so default sliders land: sfx peaks ~-6 dBFS, music far below
+const MUSIC_TRIM = 0.42 // music is a bed: well under the effect peaks at default sliders
 const AMB_TRIM = 0.4
 const MAX_VOICES = 22
+const HARD_VOICES = 36 // even pri-2 cues are dropped past this (a slam alone spawns ~45 nodes)
+const REL_GAIN = { perfect: 1, great: 0.9, good: 0.75 } // other grades (early/late/weak) are quieter
 
 // Builds the mix graph on any (Offline)AudioContext. Returns the buses.
 export function buildGraph(ac, vol = { master: 0.8, music: 0.55, sfx: 0.85 }) {
@@ -43,7 +45,11 @@ export function buildGraph(ac, vol = { master: 0.8, music: 0.55, sfx: 0.85 }) {
   const rvOut = ac.createGain(); rvOut.gain.value = 0.7
   rvIn.connect(rvLp); rvLp.connect(conv); conv.connect(rvOut); rvOut.connect(master)
 
-  const g = { master, music, sfx, amb, rvIn, comp, lim }
+  // music's reverb send must follow the music trim/slider too (it used to bypass both and sat at full level)
+  const mSend = ac.createGain(); mSend.connect(rvIn)
+  // and so must every cue's, or turning sfx down left the reverb tails behind
+  const sSend = ac.createGain(); sSend.connect(rvIn)
+  const g = { master, music, sfx, amb, rvIn, mSend, sSend, comp, lim }
   setVolumes(g, vol, 0, false)
   return g
 }
@@ -52,7 +58,9 @@ function setVolumes(g, v, now, smooth = true) {
   const set = (p, x) => (smooth ? p.setTargetAtTime(x, now, 0.05) : (p.value = x))
   set(g.master.gain, v.master * v.master)
   set(g.music.gain, MUSIC_TRIM * v.music * v.music)
+  set(g.mSend.gain, MUSIC_TRIM * v.music * v.music)
   set(g.sfx.gain, v.sfx * v.sfx)
+  set(g.sSend.gain, (v.sfx * v.sfx) / (0.85 * 0.85)) // unity at the default slider, where the cue mix was tuned
   set(g.amb.gain, AMB_TRIM * v.sfx * v.sfx)
 }
 
@@ -69,7 +77,7 @@ export function voice(ac, g, name, o, t) {
   tail.connect(g[def.bus || 'sfx'])
   if (def.wet) {
     const w = ac.createGain(); w.gain.value = def.wet
-    tail.connect(w); w.connect(g.rvIn)
+    tail.connect(w); w.connect(g.sSend)
   }
   def.fn(ac, inp, t, o)
   return def
@@ -105,7 +113,7 @@ export function createAudio({ camera: initialCamera } = {}) {
     const now = ac.currentTime
     if (now - (lastPlay[name] ?? -9) < def.cd) return
     for (let i = voices.length - 1; i >= 0; i--) if (voices[i] < now) voices.splice(i, 1)
-    if (voices.length >= MAX_VOICES && def.pri < 2) return
+    if (voices.length >= HARD_VOICES || (voices.length >= MAX_VOICES && def.pri < 2)) return
     lastPlay[name] = now
     const delay = o.delay || 0
     voice(ac, g, name, o, now + 0.01 + delay)
@@ -123,7 +131,7 @@ export function createAudio({ camera: initialCamera } = {}) {
   const on = (n, fn) => off.push(events.on(n, fn))
   on('cast', (d) => spatial('cast', d && d.to, { speed: player.speed }, 200, 0.5))
   on('attach', (d) => spatial('attach', d && d.anchor, { speed: d && d.speed }, 200, 0.7))
-  on('release', (d) => play('release', { speed: d ? d.speed : player.speed, quality: d && d.quality }))
+  on('release', (d) => play('release', { speed: d ? d.speed : player.speed, quality: d && d.quality, gain: (d && REL_GAIN[d.grade]) || 0.6 }))
   on('perfect', () => play('perfect'))
   on('jump', (d) => play(d && d.blast ? 'jumpBlast' : d && d.grip ? 'jumpGrip' : 'jump'))
   on('land', (d) => play('land', { speed: d && d.speed, hard: d && d.hard }))
@@ -136,6 +144,7 @@ export function createAudio({ camera: initialCamera } = {}) {
   on('zipArrive', (d) => spatial('zipArrive', d && d.pos, {}, 200, 0.3))
   on('boltFail', () => play('denied'))
   on('castFail', () => play('castFail'))
+  on('hammerCatch', (d) => play('catch', { power: d && d.power }))
   on('bonk', (d) => play('bonk', { speed: d && d.speed }))
   on('trialCountdown', (d) => { if (d && d.n > 0) play('tick') }) // n=0 coincides with trialStart's horn
   on('nearMiss', (d) => play('nearMiss', { speed: d && d.speed }))
@@ -174,7 +183,7 @@ export function createAudio({ camera: initialCamera } = {}) {
       g = buildGraph(ac, vol)
       if (muted) g.master.gain.value = 0
       layers = createLayers(ac, g.amb, g.sfx)
-      music = createMusic(ac, g.music, g.rvIn, ac.currentTime)
+      music = createMusic(ac, g.music, g.mSend, ac.currentTime)
       music.setMood(intensity, night, ac.currentTime)
     }
     if (ac.state !== 'running') ac.resume().catch(() => {})
@@ -249,7 +258,7 @@ export function createAudio({ camera: initialCamera } = {}) {
       st.boosting = player.boosting
       st.diving = player.diving
       st.tether = !!player.anchor && playing
-      const duck = playing ? 1 : screen === 'title' ? 0.5 : 0.3
+      const duck = playing ? 1 : screen === 'title' ? 0.5 : 0.15
       if (!playing) { st.speed *= duck; st.flying = false; st.tether = false }
       layers.update(st, now, time)
     }

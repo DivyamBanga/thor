@@ -100,9 +100,9 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   }
   A.pause = () => { if (game.screen === 'play') { setScreen('pause'); input.exitLock() } }
   // the rig owns yaw/pitch (it overwrites player.lookYaw each frame), so teleports must aim it explicitly
-  function faceCheckpoint() {
+  function faceCheckpoint(pitch = START.pitch) {
     rig.yaw = player.checkpointYaw
-    rig.pitch = START.pitch
+    rig.pitch = pitch
     rig.yawRest = rig.pitchRest = 0
     player.lookYaw = rig.yaw
     player.lookPitch = rig.pitch
@@ -123,7 +123,12 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
     if (key === 'reduceMotion') rig.reduceMotion = value
     if (key === 'quality') store.set('quality', value)
   }
-  A.startTrial = (id) => { if (objectives) safe(objectives, 'startTrial')(id); faceCheckpoint(); A.resume() }
+  A.startTrial = (id) => {
+    if (objectives) safe(objectives, 'startTrial')(id)
+    faceCheckpoint(game.trial && game.trial.pitch != null ? game.trial.pitch : START.pitch) // ring 0 in view at GO
+    rig.pitchRest = -3 // the grounded idle clamp (after 1.5 s) would pull that aim down during the 3 s countdown
+    A.resume()
+  }
   A.quitTrial = () => {
     if (objectives) safe(objectives, 'quitTrial')()
     if (game.screen === 'results') A.resume() // Exit on the results screen goes back to flying

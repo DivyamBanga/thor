@@ -61,7 +61,7 @@ export function spear(B, a, b, tip = 1.9, shaft = C.timber2, head = C.gold, r = 
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]
   const l = Math.hypot(dx, dy, dz) || 1
   B.rod(a, b, r, r * 0.9, 4, st(shaft, KIND.WOOD, NO), { capTop: false })
-  B.rod(b, [b[0] + dx / l * tip, b[1] + dy / l * tip, b[2] + dz / l * tip], 0.3, 0.0, 4, st(head, KIND.GOLD, NO), { capTop: false })
+  B.rod(b, [b[0] + dx / l * tip, b[1] + dy / l * tip, b[2] + dz / l * tip], Math.max(0.3, r * 1.4), 0.0, 4, st(head, KIND.GOLD, NO), { capTop: false }) // the head never narrower than a thick shaft
 }
 
 export function brazier(B, x, y, z, s = 1, fire = true) {
@@ -441,12 +441,13 @@ export async function build(ctx) {
       B.rod([x, ya + 1.9 + (i % 2) * 0.6, cz + sd * ub], [x, ya + 2.35 + (i % 2) * 0.6, cz + sd * (ub + 2.2)], 0.34, 0.0, 4, st(C.gold, KIND.GOLD, NO), { capTop: false })
     }
   }
-  for (let i = 0; i < 25; i++) {
-    const x = cx - ROOF_HX + 6 + i * 11.9
+  // 13 bold pairs, not 25 thin ones: packed tighter, the crossings merged into a garden trellis
+  for (let i = 0; i < 13; i++) {
+    const x = cx - ROOF_HX + 6 + i * 23.8
     const y = ridgeY(x) + 1.2
     for (const sd of [-1, 1]) {
       const a = [x, y - 0.5, cz - sd * 4.0], b = [x, y + 15.5, cz + sd * 10.0]
-      spear(B, a, b, 4.2, C.timber2, C.gold, 0.4)
+      spear(B, a, b, 5.2, C.timber2, C.gold, 0.6)
     }
     anchors.point(x, y + 15, cz + 10, 1.5); anchors.point(x, y + 15, cz - 10, 1.5)
   }
@@ -639,38 +640,60 @@ export async function build(ctx) {
 // ---------------------------------------------------------------------------------------------
 export function hart(B, x, y, z, yaw, s) {
   const bronze = st('#6d9a84', KIND.GOLD, { jitter: 0.04 })
+  const pale = st('#9bbfa8', KIND.GOLD, { jitter: 0.03, collide: false })
+  const dark = st('#4c7562', KIND.GOLD, { collide: false })
   const gold = st(C.gold, KIND.GOLD, { collide: false })
   B.push(x, y, z, yaw, 0, 0, s, s, s)
-  B.sphere(0, 9.5, -0.5, 2.7, 3.1, 6.5, 10, 8, bronze)
-  B.sphere(0, 10.4, 3.4, 2.4, 3.3, 3.4, 8, 6, bronze)
-  B.sphere(0, 9.8, -5, 2.6, 3.0, 3.0, 8, 6, bronze)
-  B.rod([0, 11, 4.2], [0, 17, 7.2], 2.0, 1.2, 8, bronze)
-  B.rod([0, 16.7, 7.0], [0, 15.4, 10.8], 1.25, 0.6, 8, bronze)
-  B.sphere(0, 15.3, 11, 0.7, 0.6, 0.7, 6, 4, st(C.iron, KIND.IRON, NO))
+  // deep chest and round haunch joined by an oval barrel that tucks up at the waist, with shoulder
+  // and thigh muscles breaking the outline (three bare ellipsoids read as balloons)
+  B.sphere(0, 9.9, 2.6, 2.1, 3.3, 3.5, 10, 8, bronze)
+  B.sphere(0, 9.7, -4.4, 2.3, 3.1, 3.2, 10, 8, bronze)
+  B.push(0, 0, 0, 0, 0, 0, 0.65, 1, 1)
+  B.tube([[0, 9.7, -4.4], [0, 9.9, -2.6], [0, 10.2, -0.6], [0, 10.0, 1.0], [0, 9.9, 2.6]], [3.0, 2.7, 2.4, 2.85, 3.25], 12, bronze)
+  B.pop()
   for (const sx of [-1, 1]) {
-    B.sphere(sx * 0.95, 16.9, 8.4, 0.22, 0.22, 0.22, 5, 4, st('#ffb347', KIND.PLAIN, { glow: 2, collide: false }))
-    B.rod([sx * 0.8, 17.6, 6.4], [sx * 2.6, 19.2, 5.4], 0.55, 0.12, 5, bronze)
-    // legs
-    for (const [lz, kz] of [[3.6, 4.4], [-5.4, -6.4]]) {
-      B.rod([sx * 1.5, 9, lz], [sx * 1.6, 4.4, kz], 1.0, 0.55, 6, bronze)
-      B.rod([sx * 1.6, 4.4, kz], [sx * 1.5, 0.6, kz + (lz > 0 ? -0.4 : 0.9)], 0.5, 0.38, 6, bronze)
-      B.cylinder(sx * 1.5, 0, kz + (lz > 0 ? -0.4 : 0.9), 0.5, 0.6, 0.7, 6, gold)
-    }
-    // antlers
-    const main = [[0.6, 17.9, 7.0], [1.9, 20.6, 6.2], [3.3, 23.8, 4.7], [4.6, 27.2, 2.6], [5.4, 30.6, 0.2], [5.8, 33.6, -2.4]]
+    B.push(sx * 1.5, 10.3, 2.5, 0, -0.35, 0); B.sphere(0, 0, 0, 0.85, 2.7, 1.6, 8, 6, bronze); B.pop() // shoulder
+    B.push(sx * 1.65, 9.7, -5.0, 0, 0.25, 0); B.sphere(0, 0, 0, 0.95, 2.8, 2.0, 8, 6, bronze); B.pop() // thigh
+  }
+  B.sphere(0, 7.5, 0.4, 1.3, 1.0, 4.4, 8, 6, pale) // pale belly
+  B.push(0, 9.7, 1.2, 0, Math.PI / 2, 0, 2.15, 1, 3.0); B.cylinder(0, -0.4, 0, 1, 1, 0.8, 14, gold, { capTop: false }); B.pop() // gilt harness band
+  // arched neck with a shaggy ruff, wedge head, muzzle, leaf ears
+  B.tube([[0, 11.4, 3.6], [0, 14.2, 5.6], [0, 17.0, 7.0]], [2.1, 1.6, 1.15], 8, bronze)
+  B.sphere(0, 13.4, 4.6, 1.5, 2.2, 1.9, 8, 6, pale)
+  B.sphere(0, 17.6, 8.0, 1.05, 1.05, 1.3, 8, 6, bronze)
+  B.rod([0, 17.3, 8.8], [0, 16.4, 11.2], 0.95, 0.55, 8, bronze)
+  B.sphere(0, 16.3, 11.3, 0.6, 0.5, 0.6, 6, 4, st(C.iron, KIND.IRON, NO))
+  B.rod([0, 13.0, 3.4], [0, 11.2, 5.4], 1.1, 0.7, 6, gold) // gilt collar
+  for (const sx of [-1, 1]) {
+    B.sphere(sx * 0.95, 17.9, 8.6, 0.22, 0.22, 0.22, 5, 4, st('#ffb347', KIND.PLAIN, { glow: 2, collide: false }))
+    B.rod([sx * 0.8, 18.2, 7.2], [sx * 2.9, 19.6, 6.4], 0.7, 0.08, 5, dark)
+    // forelegs: shoulder, knee, slender cannon, gilt hoof
+    B.rod([sx * 1.4, 9.2, 2.8], [sx * 1.6, 4.8, 3.2], 1.2, 0.6, 6, bronze)
+    B.rod([sx * 1.6, 4.8, 3.2], [sx * 1.5, 0.7, 3.0], 0.55, 0.38, 6, bronze)
+    B.cylinder(sx * 1.5, 0, 3.0, 0.45, 0.62, 0.8, 6, gold)
+    // hind legs: thigh swept back to the hock, cannon forward to the hoof
+    B.rod([sx * 1.7, 9.2, -4.6], [sx * 1.8, 5.0, -6.6], 1.3, 0.6, 6, bronze)
+    B.rod([sx * 1.8, 5.0, -6.6], [sx * 1.6, 0.7, -5.4], 0.6, 0.38, 6, bronze)
+    B.cylinder(sx * 1.6, 0, -5.4, 0.45, 0.62, 0.8, 6, gold)
+    // the rack: a long beam sweeping back, brow, bez and trez tines, a crown of points
+    const main = [[0.7, 18.6, 7.2], [1.8, 21.4, 6.2], [3.0, 24.6, 4.6], [4.4, 27.8, 2.6], [5.8, 30.8, 0.4], [7.0, 33.4, -2.0]]
+    const R = [0.55, 0.5, 0.46, 0.42, 0.38, 0.32]
     for (let k = 0; k < main.length - 1; k++) {
       const a = main[k], b = main[k + 1]
-      B.rod([sx * a[0], a[1], a[2]], [sx * b[0], b[1], b[2]], 0.5 - k * 0.06, 0.45 - k * 0.06, 5, gold)
-      if (k >= 1) {
-        // tines: forward and outward
-        const tl = 4.0 - k * 0.2
-        B.rod([sx * b[0], b[1], b[2]], [sx * (b[0] + 1.6), b[1] + tl * 0.8, b[2] + tl], 0.34, 0.04, 4, gold, { capTop: false })
-        B.rod([sx * b[0], b[1], b[2]], [sx * (b[0] + 2.4), b[1] + tl * 0.5, b[2] - tl * 0.7], 0.3, 0.04, 4, gold, { capTop: false })
-      }
+      B.rod([sx * a[0], a[1], a[2]], [sx * b[0], b[1], b[2]], R[k], R[k + 1], 5, gold)
     }
-    B.rod([sx * 5.8, 33.6, -2.4], [sx * 6.4, 37.0, -4.4], 0.32, 0.03, 4, gold, { capTop: false })
+    const tine = (from, dx, dy, dz, r) => B.rod([sx * from[0], from[1], from[2]], [sx * (from[0] + dx), from[1] + dy, from[2] + dz], r, 0.04, 4, gold, { capTop: false })
+    tine(main[1], 0.4, 2.2, 3.4, 0.4) // brow tine, forward over the face
+    tine(main[1], 1.6, 3.6, 2.4, 0.28)
+    tine(main[2], 1.0, 3.8, 3.8, 0.4) // bez
+    tine(main[2], 2.6, 2.4, 0.6, 0.26)
+    tine(main[3], 1.2, 4.2, 3.0, 0.38) // trez
+    tine(main[3], 2.8, 2.8, -0.8, 0.26)
+    tine(main[4], 0.6, 4.0, 3.2, 0.34)
+    tine(main[4], 2.4, 3.4, -1.4, 0.3)
+    for (const [dx, dy, dz] of [[1.2, 3.6, 2.2], [2.4, 3.2, -0.2], [1.8, 3.0, -2.6], [0.2, 3.8, -1.2]]) tine(main[5], dx, dy, dz, 0.28) // crown
   }
-  B.rod([0, 11, -7.5], [0, 12.2, -9.8], 0.8, 0.1, 5, bronze, { capTop: false })
+  B.rod([0, 11.4, -7.2], [0, 13.0, -9.0], 1.0, 0.1, 5, pale, { capTop: false }) // short white tail
   B.pop()
 }
 
@@ -681,9 +704,16 @@ export function goat(B, x, y, z, yaw, s) {
   const cream = st('#e0d3b2', KIND.GOLD, { jitter: 0.03 })
   const gold = st(C.gold, KIND.GOLD, { collide: false })
   B.push(x, y, z, yaw, 0, 0, s, s, s)
-  B.sphere(0, 7.4, -0.5, 2.6, 2.8, 5.8, 10, 8, cream)
+  // one stocky barrel (chest to rump, oval in section) with shoulder and haunch masses, not three balloons
   B.sphere(0, 8.2, 3.2, 2.3, 3.0, 3.0, 8, 6, cream)
   B.sphere(0, 7.9, -4.4, 2.4, 2.7, 2.8, 8, 6, cream)
+  B.push(0, 0, 0, 0, 0, 0, 0.85, 1, 1)
+  B.tube([[0, 7.9, -4.4], [0, 7.6, -2.2], [0, 7.5, 0.4], [0, 7.9, 2.0], [0, 8.2, 3.2]], [2.65, 2.75, 2.75, 2.85, 2.95], 12, cream)
+  B.pop()
+  for (const sx of [-1, 1]) {
+    B.push(sx * 1.6, 8.4, 3.0, 0, -0.3, 0); B.sphere(0, 0, 0, 0.9, 2.3, 1.5, 8, 6, cream); B.pop() // shoulder
+    B.push(sx * 1.7, 7.9, -4.8, 0, 0.25, 0); B.sphere(0, 0, 0, 0.95, 2.4, 1.8, 8, 6, cream); B.pop() // haunch
+  }
   B.rod([0, 9, 4.0], [0, 12.6, 6.8], 1.8, 1.1, 8, cream)
   B.rod([0, 12.7, 6.6], [0, 11.6, 9.4], 1.15, 0.6, 8, cream)
   B.rod([0, 11.6, 9.0], [0, 8.8, 9.1], 0.35, 0.05, 5, cream, { capTop: false }) // beard

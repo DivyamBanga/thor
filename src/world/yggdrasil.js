@@ -25,12 +25,16 @@ const LEAF_FRAG = /* glsl */ `
     vec3 Vv = normalize(cameraPosition - vWorldPos);
     float ndv = abs(dot(wN, Vv));
     float rim = 1.0 - ndv;
-    float nL = vnoise3(vWorldPos * 0.11);
-    float nM = vnoise3(vWorldPos * 0.55 + 3.0);
-    float nS = vnoise3(vWorldPos * 2.1 + 9.0);
-    float n = 0.5 * nL + mix(0.5 * 0.5, 0.3 * nM + 0.2 * nS, 1.0 - lod);
-    if (n < rim * 1.3 - 0.32) discard;
-    diffuseColor.rgb *= 0.78 + 0.45 * smoothstep(0.25, 0.8, mix(nM, nS, 0.5)) * (1.0 - lod) + 0.22 * lod;
+    // leaf-scale holes at a constant ~7px size at any distance (two octaves cross-faded), so clumps read as
+    // layered foliage up close and far; a dark thin leaf edge hides the hard cut
+    float lf = log2(max(footprint, 0.02) * 7.0), l0 = floor(lf), lt = lf - l0;
+    float sA = mix(vnoise3(vWorldPos / exp2(l0) + 5.0), vnoise3(vWorldPos / exp2(l0 + 1.0) + 11.0), lt);
+    float nM = vnoise3(vWorldPos * 0.5 + 3.0);
+    float n = 0.78 * sA + 0.22 * vnoise3(vWorldPos * 0.11);
+    float edge = n - (rim * 1.25 - 0.2);
+    if (edge < 0.0) discard;
+    float rimK = 1.0 - smoothstep(0.0, 0.16, edge);
+    diffuseColor.rgb *= (0.74 + 0.56 * smoothstep(0.3, 0.75, sA)) * (0.92 + 0.22 * smoothstep(0.3, 0.7, nM)) * (1.0 - 0.3 * rimK); // mean ~1: mottled, not murky
     // sun shining through the leaves at the edges
     float back = pow(max(dot(-Vv, uSunDir), 0.0), 2.5);
     totalEmissiveRadiance += diffuseColor.rgb * uSunColor * back * (0.15 + 0.9 * rim) * 0.8;
@@ -170,7 +174,7 @@ export async function build(ctx) {
     const n = pts.length
     if (n < 2) return
     const maxR = Math.max(...radii)
-    const segs = maxR > 50 ? 22 : maxR > 25 ? 16 : maxR > 10 ? 10 : maxR > 4 ? 7 : 5
+    const segs = maxR > 50 ? 22 : maxR > 25 ? 16 : maxR > 10 ? 8 : maxR > 4 ? 6 : 4
     const along = [0]
     for (let j = 1; j < n; j++) along.push(along[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1], pts[j][2] - pts[j - 1][2]))
     const ring = []
@@ -497,10 +501,10 @@ export async function build(ctx) {
       }
       return g
     }
-    const blobGeo = makeBlob(0, 0, 0, 1, 0, 12)
+    const blobGeo = makeBlob(0, 0, 0, 1, 0, 5)
     // a leaf mass: a core with lobes around and on top
     const lobes = [[0, 0, 0, 1.0, 1.0], [0.85, -0.1, 0.2, 0.62, 0.9], [-0.75, -0.05, 0.45, 0.66, 1.1], [0.2, 0.62, 0.15, 0.62, 1.15]]
-    const clusterGeo = mergeGeometries(lobes.map((l, i) => makeBlob(l[0], l[1], l[2], l[3], i * 7.7, 8, l[4])))
+    const clusterGeo = mergeGeometries(lobes.map((l, i) => makeBlob(l[0], l[1], l[2], l[3], i * 7.7, 4, l[4])))
     const palette = ['#33643f', '#427f3f', '#68983a', '#9db03a', '#d6a83a', '#eab24a'].map(lin)
     const leafMat = worldMaterial({ name: 'ygg-leaf', side: THREE.DoubleSide, bend: LEAF_BEND, fragExtra: LEAF_FRAG })
     const dummy = new THREE.Object3D()
@@ -514,8 +518,10 @@ export async function build(ctx) {
         const o = i * 5
         const s = arr[o + 3]
         dummy.position.set(arr[o], arr[o + 1], arr[o + 2])
-        dummy.rotation.set(0, ((i * 2.399) % 6.283), 0)
-        dummy.scale.set(s, s, s)
+        // shelf-like masses: wider than tall, random yaw/tilt so no two clumps repeat
+        const h1 = CN.n2(i * 0.73, 4.1) * 0.5 + 0.5, h2 = CN.n2(i * 1.31, 7.7) * 0.5 + 0.5
+        dummy.rotation.set((h1 - 0.5) * 0.5, ((i * 2.399) % 6.283), (h2 - 0.5) * 0.5)
+        dummy.scale.set(s * (1.0 + 0.35 * h1), s * (0.62 + 0.25 * h2), s * (1.0 + 0.3 * h2))
         dummy.updateMatrix()
         im.setMatrixAt(i, dummy.matrix)
         const t = clamp(arr[o + 4], 0, 1) * (palette.length - 1)

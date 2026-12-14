@@ -7,6 +7,7 @@ import { GeoBuilder, resolveStyle } from '../world/builder.js'
 import { KIND, worldMaterial } from '../render/materials.js'
 import { U } from '../render/uniforms.js'
 import { player } from './state.js'
+import { events } from '../core/events.js'
 
 const TAU = Math.PI * 2
 const PI = Math.PI
@@ -157,14 +158,24 @@ function hring(b, cx, y, cz, R, r, style, segs = 16, sx = 1, sz = 1) {
   for (let i = 0; i <= segs; i++) { const t = (i / segs) * TAU; pts.push([cx + Math.cos(t) * R * sx, y, cz + Math.sin(t) * R * sz]) }
   b.tube(pts, r, 4, style)
 }
-// plaited braid: chain of alternating beads between two points
-function braid(b, p0, p1, n, r, style, ringStyle) {
+// plaited braid: a dark core with alternating slanted bars (a chevron plait), a gold band at each end
+function braid(b, p0, p1, n, r, style, ringStyle, style2) {
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], L = Math.hypot(dx, dy, dz) || 1
+  const ux = dx / L, uy = dy / L, uz = dz / L
+  let lx = uy * 1 - uz * 0, ly = uz * 0 - ux * 1, lz = 0 // lateral = dir x z
+  const ll = Math.hypot(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll
+  const core = []
+  for (let i = 0; i <= 4; i++) { const t = i / 4; core.push([lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t), lerp(p0[2], p1[2], t)]) }
+  b.tube(core, [r * 0.62, r * 0.7, r * 0.7, r * 0.62, r * 0.4], 5, style2 || style)
+  const st = L / n
   for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n
-    const x = lerp(p0[0], p1[0], t) + (i % 2 ? 0.45 : -0.45) * r, y = lerp(p0[1], p1[1], t), z = lerp(p0[2], p1[2], t)
-    b.sphere(x, y, z, r * 0.95, (Math.abs(p1[1] - p0[1]) / n) * 0.85, r * 0.9, 5, 3, style)
+    const t = (i + 0.5) / n, s = i % 2 ? -1 : 1
+    const cx = lerp(p0[0], p1[0], t), cy = lerp(p0[1], p1[1], t), cz = lerp(p0[2], p1[2], t)
+    const w = r * (1 - 0.5 * t * t) // braids taper towards the tip
+    b.beam([cx - s * lx * w * 0.7 - ux * st * 0.5, cy - s * ly * w * 0.7 - uy * st * 0.5, cz - s * lz * w * 0.7 - uz * st * 0.5],
+      [cx + s * lx * w * 0.7 + ux * st * 0.5, cy + s * ly * w * 0.7 + uy * st * 0.5, cz + s * lz * w * 0.7 + uz * st * 0.5], st * 0.95, w * 1.25, i % 3 === 0 ? (style2 || style) : style)
   }
-  if (ringStyle) { hring(b, p1[0], p1[1] + 0.008, p1[2], r * 1.05, 0.004, ringStyle, 8); hring(b, lerp(p0[0], p1[0], 0.45), lerp(p0[1], p1[1], 0.45), lerp(p0[2], p1[2], 0.45), r * 1.1, 0.0035, ringStyle, 8) }
+  if (ringStyle) { hring(b, p1[0], p1[1] + 0.008, p1[2], r * 0.9, 0.0045, ringStyle, 8); hring(b, lerp(p0[0], p1[0], 0.06), lerp(p0[1], p1[1], 0.06), lerp(p0[2], p1[2], 0.06), r * 1.05, 0.004, ringStyle, 8) }
 }
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s) }
 const sideName = ['L', 'R']
@@ -221,6 +232,17 @@ function buildHead() {
     tint: (u, v) => 0.82 + 0.3 * v + 0.12 * Math.sin(u * TAU * 21),
     ao: (u, v) => 0.7 + 0.3 * (1 - v),
   })
+  // swept-back locks along the cap, gathered at the tie
+  for (let k = 0; k < 10; k++) {
+    const tk = (k < 5 ? -1 : 1) * [0.5, 0.95, 1.4, 1.9, 2.5][k % 5], sg = Math.sign(tk)
+    const pts = []
+    for (let i = 0; i <= 7; i++) {
+      const s = i / 7, t = tk + (sg * PI - tk) * Math.pow(s, 1.4), ph = lerp(0.98, 2.2, s)
+      const side = (1 - Math.cos(t)) / 2, R = 1.075 * 1.03
+      pts.push([0.108 * R * Math.sin(ph) * Math.sin(t), cy + 0.136 * R * Math.cos(ph) + (ph > 1.6 ? -0.008 * (ph - 1.6) : 0), 0.018 - 0.128 * R * Math.sin(ph) * Math.cos(t) * (1 + 0.1 * side)])
+    }
+    b.tube(pts, [0.006, 0.009, 0.01, 0.01, 0.0095, 0.0085, 0.007, 0.006], 5, k % 2 ? HAIRL : HAIR)
+  }
   // iron circlet with a gold stud
   const cpts = []
   for (let i = 0; i <= 28; i++) { const t = (i / 28) * TAU; cpts.push([0.114 * Math.sin(t), 1.945 + (Math.cos(t) < -0.2 ? 0 : 0.004), 0.016 - 0.128 * Math.cos(t)]) }
@@ -235,44 +257,139 @@ function buildNeck() {
   return b
 }
 
-function buildHairA() { // ponytail, upper half
+function buildHairA() { // ponytail, upper half: a fan of locks gathered at the tie
   const b = mkb('thor-hairA')
-  b.tube([[0, 1.8, 0.1], [0, 1.76, 0.17], [0, 1.67, 0.24], [0, 1.585, 0.27]], [0.054, 0.062, 0.054, 0.046], 8, HAIR)
-  hring(b, 0, 1.77, 0.135, 0.06, 0.008, IRONL, 12)
-  b.sphere(0, 1.775, 0.16, 0.012, 0.012, 0.012, 6, 4, GOLD)
+  for (let k = 0; k < 7; k++) {
+    const fx = (k - 3) * 0.026, m = 1 - Math.abs(k - 3) / 5, st = k % 3 === 0 ? HAIRL : k % 3 === 1 ? HAIR : HAIRD
+    b.tube([[fx * 0.2, 1.8, 0.12], [fx * 0.55, 1.75, 0.19], [fx * 0.9, 1.67, 0.245 + 0.01 * (1 - m)], [fx, 1.585, 0.275 + 0.015 * (1 - m)]],
+      [0.022 * m + 0.012, 0.028 * m + 0.014, 0.03 * m + 0.012, 0.028 * m + 0.01], 5, st)
+  }
+  hring(b, 0, 1.775, 0.138, 0.055, 0.0085, GOLD, 12)
+  b.sphere(0, 1.775, 0.195, 0.013, 0.013, 0.01, 6, 4, GOLD)
   for (const sx of SX) { // two side braids from the temples back to the tie
-    braid(b, [sx * 0.098, 1.84, 0.02], [sx * 0.062, 1.75, 0.13], 5, 0.012, HAIRL, null)
-    braid(b, [sx * 0.062, 1.75, 0.15], [sx * 0.058, 1.59, 0.27], 6, 0.014, HAIRL, null)
+    braid(b, [sx * 0.098, 1.84, 0.02], [sx * 0.07, 1.76, 0.125], 5, 0.013, HAIRL, null, HAIRD)
+    braid(b, [sx * 0.07, 1.76, 0.14], [sx * 0.07, 1.6, 0.27], 6, 0.015, HAIRL, null, HAIRD)
   }
   return b
 }
-function buildHairB() { // ponytail, lower half + hanging braids
+function buildHairB() { // ponytail, lower half: the locks fall free, two plaits hang over them
   const b = mkb('thor-hairB')
-  b.tube([[0, 1.585, 0.27], [0, 1.5, 0.285], [0, 1.4, 0.285], [0, 1.3, 0.275], [0, 1.24, 0.265]], [0.046, 0.054, 0.05, 0.036, 0.008], 8, HAIR)
-  b.tube([[0.012, 1.58, 0.29], [0.014, 1.45, 0.305], [0.012, 1.32, 0.29]], [0.03, 0.034, 0.012], 6, HAIRL)
-  for (const sx of SX) {
-    braid(b, [sx * 0.05, 1.585, 0.28], [sx * 0.058, 1.33, 0.285], 11, 0.0145, HAIRL, IRONL)
-    hring(b, sx * 0.058, 1.33, 0.285, 0.016, 0.0045, GOLD, 8)
+  for (let k = 0; k < 7; k++) {
+    const fx = (k - 3) * 0.026, m = 1 - Math.abs(k - 3) / 5, st = k % 3 === 0 ? HAIRL : k % 3 === 1 ? HAIR : HAIRD
+    const yEnd = 1.2 - 0.06 * hash(k * 5.3 + 1) - 0.03 * (1 - m), z0 = 0.275 + 0.015 * (1 - m)
+    b.tube([[fx, 1.585, z0], [fx * 1.2, 1.47, z0 + 0.022], [fx * 1.4, 1.34, z0 + 0.018], [fx * 1.5, yEnd, z0 + 0.008]],
+      [0.028 * m + 0.01, 0.03 * m + 0.011, 0.02 * m + 0.008, 0.002], 5, st)
   }
-  hring(b, 0, 1.5, 0.285, 0.056, 0.0075, GOLD, 12)
+  for (const sx of SX) {
+    braid(b, [sx * 0.07, 1.6, 0.3], [sx * 0.085, 1.16, 0.345], 14, 0.0185, HAIRL, GOLD, HAIRD)
+    b.sphere(sx * 0.085, 1.145, 0.345, 0.012, 0.018, 0.012, 6, 4, GOLD)
+  }
+  hring(b, 0, 1.5, 0.3, 0.075, 0.0075, GOLD, 12)
   return b
 }
 
-// lamellar cuirass rows: rows with mid y < splitY go to `low`, others to `high`
-function buildCuirass(low, high, splitY) {
-  const rows = 8, y0 = 1.075, y1 = 1.46, h = (y1 - y0) / rows
-  for (let r = 0; r < rows; r++) {
-    const ya = y0 + r * h, b = ya + h * 0.5 < splitY ? low : high
-    const dark = r % 2 === 0
-    const st = dark ? IRON : IRONL
-    torsoLoft(b, ya, ya + h * 1.25, (v) => 0.012 + 0.014 * Math.pow(Math.max(0, 1 - v), 1.6), st, {
-      nu: 40, nv: 2,
-      tint: (u, v, i) => (i % 2 ? 0.8 : 1) * (0.95 + 0.1 * hash(i * 3 + r)),
-      ao: (u, v) => 0.55 + 0.45 * Math.min(1, v * 2.2 + 0.1),
-    })
+// one lamellar scale: a small curved plate on the torso at angle t hanging from yTop. Its lower edge flares
+// out so rows overlap like shingles; ao darkens the tucked top edge, tint varies each plate.
+function scalePlate(b, t, yTop, w, h, lift, style, tint) {
+  const s = resolveStyle(style)
+  b.grid(2, 2, (i, j) => {
+    const jj = j / 2, y = yTop - jj * h
+    const a = t + (i / 2 - 0.5) * w * (1 - 0.3 * jj * jj * jj) // tapered, rounded tip
+    const e = 0.008 + lift * (0.25 + 0.75 * jj) + (i === 1 ? 0.004 : 0)
+    const rx = TORSO(y, 1) + e, rz = TORSO(y, 2) + e
+    const sn = Math.sin(a), cs = Math.cos(a)
+    let nx = sn / rx, nz = -cs / rz
+    const nl = Math.hypot(nx, nz); nx /= nl; nz /= nl
+    const up = 1.6 * lift / h, ln = Math.hypot(1, up)
+    const k = tint * (0.8 + 0.2 * jj)
+    return {
+      x: rx * sn, y, z: -rz * cs, nx: nx / ln, ny: up / ln, nz: nz / ln,
+      r: s.r * k, g: s.g * k, b: s.b * k, kind: s.kind, glow: s.glow, ao: 0.5 + 0.5 * Math.min(1, jj * 1.6 + 0.1), rough: s.rough,
+    }
+  }, { style, collide: false })
+}
+
+// pectoral plate on one side: u runs from the sternum outward, v top to bottom
+function pecFn(sx) {
+  return (u, v, out) => {
+    const t = sx * lerp(0.1, 1.02, u)
+    const yt = 1.505 - 0.02 * u, yb = 1.275 + 0.07 * u
+    const y = lerp(yt, yb, v)
+    const uu = clamp(u, 0, 1)
+    const e = 0.012 + 0.03 * Math.pow(Math.sin(PI * (0.12 + 0.8 * uu)), 0.8) * (1 - 0.45 * v) + 0.02 * v * v * v
+    out[0] = (TORSO(y, 1) + e) * Math.sin(t); out[1] = y; out[2] = -(TORSO(y, 2) + e) * Math.cos(t)
   }
-  // rims: gold weave at the top, leather at the bottom
-  weaveRim(high, 1.465, 0.026, 0.01, 7, 0.0065, GOLD)
+}
+
+// blued-iron lamellar cuirass: pectoral plates with a sternum ridge, overlapping scale rows on the back, sides
+// and belly, shoulder lames under the mantle. rows with mid y < splitY go to `low` (spine bone), others to `high`
+function buildCuirass(low, high, splitY) {
+  // belly: five staggered rows right down to the belt
+  const nb = 30, stepB = TAU / nb
+  for (let r = 0; r < 5; r++) {
+    const yTop = 1.285 - r * 0.034
+    for (let k = 0; k < nb; k++) {
+      const t = (k + (r % 2 ? 0.5 : 0)) * stepB
+      scalePlate(yTop - 0.018 < splitY ? low : high, t, yTop, stepB * 1.3, 0.058, 0.017, r % 2 ? IRONL : STEEL, 0.62 + 0.34 * hash(r * 61 + k * 7.3))
+    }
+  }
+  // upper back and sides (the front is the breastplate)
+  const nc = 30
+  for (let r = 0; r < 7; r++) {
+    const yTop = 1.505 - r * 0.034
+    for (let k = 0; k < nc; k++) {
+      const t = (k + (r % 2 ? 0.5 : 0)) * stepB
+      const f = Math.abs(wrapPi(t))
+      if (f < 1.0 + 0.03 * r) continue
+      scalePlate(yTop - 0.018 < splitY ? low : high, t, yTop, stepB * 1.3, 0.058, 0.017, r % 2 ? IRONL : STEEL, 0.62 + 0.34 * hash(r * 17 + k * 3.1 + 40))
+    }
+  }
+  // breastplate
+  for (const sx of SX) {
+    const fn = pecFn(sx)
+    loft(high, fn, 12, 7, STEEL, {
+      center: (p, out) => { out[0] = 0; out[1] = p[1]; out[2] = 0 },
+      tint: (u, v) => 0.62 + 0.55 * Math.pow(Math.sin(PI * clamp(u * 1.1, 0, 1)), 2) * (1 - v * 0.55),
+      ao: (u, v) => 0.65 + 0.35 * (1 - v) * 0.5 + 0.18,
+    })
+    // gold edging along the outer and lower rims, rivets on the face
+    const lo = [], ou = []
+    for (let i = 0; i <= 8; i++) { const u = i / 8; fn(u, 1.0, _a); lo.push([_a[0] + sx * 0.004 * 0, _a[1] - 0.002, _a[2] - 0.003]) }
+    for (let i = 0; i <= 5; i++) { const v = i / 5; fn(1.0, v, _a); ou.push([_a[0], _a[1], _a[2] - 0.003]) }
+    high.tube(lo, 0.0055, 4, GOLD)
+    high.tube(ou, 0.0045, 4, GOLDD)
+    for (const [u, v] of [[0.3, 0.2], [0.62, 0.16], [0.88, 0.3], [0.5, 0.78]]) { fn(u, v, _a); high.sphere(_a[0], _a[1], _a[2] - 0.004, 0.0085, 0.0085, 0.006, 6, 4, GOLD) }
+    // engraved knot line across the chest
+    const kn = []
+    for (let i = 0; i <= 10; i++) { const u = 0.1 + i * 0.075; fn(u, 0.5 + 0.12 * Math.sin(i * 1.3), _a); kn.push([_a[0], _a[1], _a[2] - 0.0035]) }
+    high.tube(kn, 0.0028, 4, GOLDD)
+  }
+  // sternum ridge: a raised spine down the centre with gold edges
+  const rid = [], rig = []
+  for (let i = 0; i <= 7; i++) {
+    const y = lerp(1.505, 1.2, i / 7), e = 0.036 - 0.02 * (i / 7)
+    rid.push([0, y, -(TORSO(y, 2) + e)]); rig.push([0, y, -(TORSO(y, 2) + e + 0.01)])
+  }
+  high.tube(rid, [0.008, 0.013, 0.014, 0.013, 0.012, 0.011, 0.009, 0.004], 6, STEEL)
+  high.tube(rig.slice(0, 6), 0.0045, 4, GOLD)
+  // shoulder lames: arched plates over each shoulder, tucked under the fur mantle
+  for (const sx of SX) {
+    for (let k = 0; k < 3; k++) {
+      const th0 = -0.55 + 0.5 * k, th1 = 0.95 + 0.38 * k, R = 0.104 + 0.009 * k
+      loft(high, (u, v, out) => {
+        const th = lerp(th0, th1, v), zz = (u - 0.5) * 2
+        const zw = 0.105 * (1 - 0.18 * v) - 0.005 * k
+        out[0] = sx * (0.37 + R * Math.sin(th)); out[1] = 1.43 + R * Math.cos(th) * (1 - 0.08 * zz * zz) - 0.02 * zz * zz; out[2] = zz * zw * (1 + 0.1 * Math.cos(th))
+      }, 6, 6, k % 2 ? IRONL : IRON, {
+        center: (p, out) => { out[0] = sx * 0.37; out[1] = 1.43; out[2] = 0 },
+        tint: (u, v) => 0.82 + 0.2 * v, ao: (u, v) => 0.55 + 0.45 * v,
+      })
+      // gold edge on each lame
+      const ed = []
+      for (let i = 0; i <= 6; i++) { const zz = (i / 3) - 1, zw = 0.105 * (1 - 0.18) - 0.005 * k; ed.push([sx * (0.37 + (R + 0.003) * Math.sin(th1)), 1.43 + (R + 0.003) * Math.cos(th1) * (1 - 0.08 * zz * zz) - 0.02 * zz * zz, zz * zw * (1 + 0.1 * Math.cos(th1))]) }
+      high.tube(ed, 0.0038, 4, k === 2 ? GOLD : GOLDD)
+    }
+  }
 }
 
 function buildSpine() {
@@ -289,7 +406,7 @@ function buildChest(spineB) {
   const pts = []
   for (let i = 0; i <= 8; i++) {
     const t = i / 8, y = lerp(1.50, 1.13, t), x = lerp(0.2, -0.2, t)
-    const rx = TORSO(y, 1) + 0.034, rz = TORSO(y, 2) + 0.034
+    const rx = TORSO(y, 1) + 0.056, rz = TORSO(y, 2) + 0.056
     pts.push([x, y, -rz * Math.sqrt(Math.max(0.05, 1 - (x / rx) * (x / rx)))])
   }
   for (let i = 0; i < 8; i++) b.beam(pts[i], pts[i + 1], 0.055, 0.016, LEATH)
@@ -315,10 +432,11 @@ function buildChest(spineB) {
   loft(b, (u, v, out) => {
     const t = u * TAU, sn = Math.sin(t), cs = Math.cos(t)
     const k = Math.pow(v, 0.55)
-    const rx = lerp(0.125, 0.465, k), rz = lerp(0.112, 0.29, k)
+    const rx = lerp(0.125, 0.425, k), rz = lerp(0.112, 0.285, k)
     const lock = Math.abs(Math.sin(t * 12 + 0.8 * Math.sin(t * 5)))
     const hem = v > 0.82 ? (v - 0.82) / 0.18 : 0
-    const y = 1.635 - 0.2 * Math.pow(v, 1.4) - 0.05 * hem * lock - 0.035 * (1 + cs) * v
+    const fr = Math.pow(Math.max(0, cs), 2.2) // open at the front so the breastplate shows; longer over the shoulders and back
+    const y = 1.665 - 0.19 * Math.pow(v, 1.5) * (1 - 0.7 * fr) - 0.05 * hem * lock - 0.04 * Math.max(0, -cs) * v
     const bump = 1 + (0.05 * Math.sin(t * 31 + v * 8) + 0.03 * Math.sin(t * 17 - v * 5)) * v
     out[0] = rx * sn * bump; out[1] = y; out[2] = -rz * cs * bump + 0.015
   }, 64, 8, FUR, {
@@ -360,6 +478,12 @@ function buildPelvis() {
     b.box(0, 0, 0, 0.0085 * s, 0.034 * s, 0.006, RUNE)
     b.pop()
     if (big) { for (const sx of SX) b.sphere(sx * 0.052, 0, -0.016, 0.009, 0.009, 0.006, 6, 4, GOLD) }
+    b.pop()
+    // interlaced knot between this plate and the next: three linked rings and a stud
+    const tn = t + PI / plates
+    b.push((TORSO(1.04, 1) + 0.034) * Math.sin(tn), 1.04, -(TORSO(1.04, 2) + 0.034) * Math.cos(tn), -tn, 0, 0)
+    for (let q = -1; q <= 1; q++) ring(b, q * 0.014, q === 0 ? 0.008 : -0.006, -0.004, 0.017, 0.0032, 10, q === 0 ? GOLD : GOLDD, 0, 0.5 * q)
+    b.sphere(0, -0.04, -0.006, 0.007, 0.007, 0.005, 5, 4, GOLD)
     b.pop()
   }
   // pteruges tabs
@@ -932,6 +1056,7 @@ export function createThor(ctx) {
   const fs = {
     phase: 0, cycle: 2, gaitB: 0, runF: 0, lean: 0, accF: 0, av: 0, sq: 0, heading: 0, tilt: 0, roll: 0, twist: 0,
     yawRate: 0, prevHeading: 0, hoverW: 1, boostW: 0, glowEye: 0, stormP: 0,
+    catchT: 9, catchC: 0, catchPow: 1, catchSide: 1,
     swingTilt: 0, swingRoll: 0, kick: 0, velTilt: 0, castHold: 0, castSide: 1,
     flipT: 9, flipKind: 0, flipCount: 0, lastRel: player.release.time, tuckW: 0, lookYaw: 0, lookPitch: 0,
   }
@@ -939,7 +1064,7 @@ export function createThor(ctx) {
   const ovW = [0, 0], ovKind = [0, 0], ovTgt = [0, 0]
   const OV = { NONE: 0, ANCHOR: 1, CAST: 2, ZIP: 3, SLAM: 4, TWO: 5 }
   // hammer flight state
-  const ham = { mode: 'held', t: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), last: false, home: 1 }
+  const ham = { mode: 'held', t: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fromPos: new THREE.Vector3(), fromQuat: new THREE.Quaternion(), last: false, home: 1, swirl: 1 }
   const hh = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() } // currently held transform
   const hairD = [new THREE.Vector3(0, -1, 0.2).normalize(), new THREE.Vector3(0, -1, 0.2).normalize()]
   const hairV = [new THREE.Vector3(), new THREE.Vector3()]
@@ -1243,6 +1368,11 @@ export function createThor(ctx) {
     }
     if (fs.tuckW > 0.001) for (let k = 0; k < NCH; k++) if (k !== CH.TILT && k !== CH.PIVOT) F[k] = lerp(F[k], tuckPose[k], fs.tuckW * (k >= CH.ARM0 && k < CH.HOLD ? 0.6 : 0.9))
 
+    // catch recoil: a damped kick that peaks the instant the hammer lands in the fist
+    fs.catchT += dt
+    fs.catchC = fs.catchT < 0.6 ? Math.exp(-8 * fs.catchT) * Math.cos(17 * fs.catchT) * fs.catchPow : 0
+    F[CH.CHX] -= 0.09 * fs.catchC
+
     // head follows the camera a little while grounded or hovering
     const calm = stE[ST.ground] / wsum + 0.6 * (stE[ST.air] / wsum) + stE[ST.fly] / wsum * fs.hoverW
     const rel = wrapPi(player.lookYaw - fs.heading)
@@ -1358,6 +1488,9 @@ export function createThor(ctx) {
           tgtC.lerp(v2, ovW[s])
         }
       }
+      if (fs.catchC !== 0 && s === fs.catchSide) { // hand yanked back and down by the returning hammer
+        tgtC.z += 0.17 * fs.catchC; tgtC.y -= 0.1 * fs.catchC; tgtC.x -= sx * 0.04 * fs.catchC
+      }
       solveArm(s, tgtC)
       upper[s].updateMatrixWorld(true)
     }
@@ -1451,6 +1584,7 @@ export function createThor(ctx) {
       ham.t = 0
       ham.fromPos.copy(ham.pos); ham.fromQuat.copy(ham.quat)
       ham.mode = out ? 'out' : 'ret'
+      if (!out) ham.swirl = -ham.swirl // alternate the bow side each return
     }
     ham.t += dt
     if (out) {
@@ -1489,12 +1623,32 @@ export function createThor(ctx) {
       if (k < 1) { ham.pos.lerpVectors(ham.fromPos, _hp, k); ham.quat.slerpQuaternions(ham.fromQuat, q3, k) }
       else { ham.pos.copy(_hp); ham.quat.copy(q3) }
     } else {
-      const k = ease(ham.t / 0.16)
-      if (ham.mode === 'ret' && k < 1) {
-        // fly home in an arc to the (moving) hand
-        ham.pos.lerpVectors(ham.fromPos, hh.pos, k)
-        ham.quat.slerpQuaternions(ham.fromQuat, hh.quat, k)
-      } else { ham.pos.copy(hh.pos); ham.quat.copy(hh.quat); ham.mode = 'held' }
+      if (ham.mode === 'ret') {
+        // fly home along a curve to the (moving) hand, tumbling end over end, and slap into the fist
+        const dist = ham.fromPos.distanceTo(hh.pos)
+        const k = clamp(ham.t / (0.22 + 0.14 * clamp(dist / 60, 0, 1)), 0, 1)
+        if (k < 1) {
+          const kk = k * (0.3 + 0.7 * k), a = clamp(dist * 0.2, 0.4, 8)
+          v1.subVectors(hh.pos, ham.fromPos)
+          v2.crossVectors(v1, AXY); if (v2.lengthSq() < 1e-6) v2.set(1, 0, 0)
+          v2.normalize().multiplyScalar(a * ham.swirl) // sideways bow, mirrored per throw
+          v2.y += a * 0.45
+          const w0 = (1 - kk) * (1 - kk), w1 = 2 * (1 - kk) * kk, w2 = kk * kk
+          ham.pos.set(
+            ham.fromPos.x * w0 + ((ham.fromPos.x + hh.pos.x) * 0.5 + v2.x) * w1 + hh.pos.x * w2,
+            ham.fromPos.y * w0 + ((ham.fromPos.y + hh.pos.y) * 0.5 + v2.y) * w1 + hh.pos.y * w2,
+            ham.fromPos.z * w0 + ((ham.fromPos.z + hh.pos.z) * 0.5 + v2.z) * w1 + hh.pos.z * w2)
+          ham.quat.slerpQuaternions(ham.fromQuat, hh.quat, ease(k))
+          q1.setFromAxisAngle(AXX, -TAU * 2.5 * (1 - k) * (1 - k))
+          ham.quat.multiply(q1)
+        } else {
+          ham.mode = 'held'
+          ham.pos.copy(hh.pos); ham.quat.copy(hh.quat)
+          fs.catchT = 0; fs.catchSide = side
+          fs.catchPow = clamp(0.6 + dist / 50, 0.6, 1)
+          events.emit('hammerCatch', { pos: hh.pos.clone(), side: side ? 'R' : 'L', power: fs.catchPow })
+        }
+      } else { ham.pos.copy(hh.pos); ham.quat.copy(hh.quat) }
     }
     hammer.position.copy(ham.pos)
     hammer.quaternion.copy(ham.quat)

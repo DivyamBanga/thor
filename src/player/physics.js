@@ -86,7 +86,7 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     tickN: 0, nearCheck: 0, nearEmit: 0, lastFlat: 0, lastHeading: 0, groundY: -Infinity,
     wasGrounded: false, lastAir: 0, losTick: 0, hover: false, castT: 0,
     boostWas: false, diveWas: false, flyWas: false, glideWas: false,
-    failStart: -1, failEmit: -9, groundAhead: -Infinity,
+    failStart: -1, failLast: -9, failEmit: -9, groundAhead: -Infinity,
   }
   player.checkpoint.set(START.x, START.y, START.z)
   player.checkpointYaw = START.yaw
@@ -151,8 +151,10 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     }
     if (!best) {
       // a cast that keeps failing says so after 0.3 s (fx/audio listen for 'castFail')
-      if (st.failStart < 0) st.failStart = st.time
-      else if (st.time - st.failStart > 0.3 && st.time - st.failEmit > 0.9) {
+      // (a gap in the attempts, e.g. a cast gated by a dive or zip, restarts the clock)
+      if (st.failStart < 0 || st.time - st.failLast > 0.2) st.failStart = st.time
+      st.failLast = st.time
+      if (st.time - st.failStart > 0.3 && st.time - st.failEmit > 0.9) {
         st.failEmit = st.time
         events.emit('castFail', { pos: player.pos.clone() })
       }
@@ -320,7 +322,20 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     const v = player.vel
     if (player.frozen) {
       v.set(0, 0, 0)
+      player.speed = 0
       input.take('jump'); input.take('zip'); input.take('bolt'); input.take('swing'); input.take('reset')
+      // held near the ground (a trial countdown puts Thor just above its start): stand on it, ready,
+      // instead of hanging in the falling pose
+      if (player.mode !== 'ground' && st.tickN % 6 === 0) {
+        _a.set(player.pos.x, player.pos.y + 0.5, player.pos.z)
+        const gy = collision.groundBelow(_a, 2.6)
+        if (isFinite(gy)) {
+          player.pos.y = gy
+          player.prevPos.copy(player.pos)
+          player.grounded = true
+          setMode('ground')
+        }
+      }
       return
     }
     player.move.set(input.move.x, input.move.y)
@@ -926,7 +941,7 @@ export function createPhysics({ collision, anchors, input, getAim }) {
     const m = player.mode
     if (hitWall > 12 && !player.grounded && (m === 'swing' || m === 'air' || m === 'glide' || m === 'fly')) {
       const kick = Math.min(26, (hitWall - 8) * 0.6)
-      v.y = Math.min(32, Math.max(v.y, 0) + kick)
+      v.y = Math.max(v.y, Math.min(32, Math.max(v.y, 0) + kick))
     }
     if (hitWall > 30) {
       events.emit('shake', { amount: Math.min(0.6, hitWall / 90), duration: 0.25 })

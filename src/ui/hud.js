@@ -186,6 +186,7 @@ export function createHud(ui) {
 
   // an empty bolt is a no-op in physics: flash the bar and say why, at most every 3 s
   let denyT = 0
+  sTrack.addEventListener('animationend', (e) => { if (e.animationName === 'stormDeny') sTrack.classList.remove('denied') })
   events.on('boltFail', () => {
     sTrack.classList.remove('denied'); void sTrack.offsetWidth; sTrack.classList.add('denied')
     const now = performance.now()

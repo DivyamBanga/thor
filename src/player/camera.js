@@ -151,7 +151,8 @@ export function createRig(camera, collision, post) {
       const g = collision.groundBelow(rig.pivot, 8)
       if (isFinite(g)) {
         const sinMax = (rig.pivot.y - g - 0.8) / Math.max(1, wantArm)
-        if (sinMax < Math.sin(pitch)) dropT = pitch - Math.asin(clamp(sinMax, -0.2, 1))
+        // Thor sits `drop` radians below the centre of the view: capped so he never leaves the frame
+        if (sinMax < Math.sin(pitch)) dropT = Math.min(0.3, pitch - Math.asin(clamp(sinMax, -0.2, 1)))
       }
     }
     rig.drop = approach(rig.drop, dropT, dropT > rig.drop ? 14 : 7, dt)

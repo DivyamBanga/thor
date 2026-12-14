@@ -11,13 +11,13 @@ const SR = 44100
 const db = (x) => (x > 1e-9 ? 20 * Math.log10(x) : -180)
 
 // target MIX peak (dBFS at default volumes, through the whole bus chain) per sound; default -6
-const TARGET = { cast: -9, attach: -7, release: -8, boostStart: -6, glideStart: -16, diveStart: -11, slam: -3, zip: -8, bolt: -5, thunder: -10, footstep: -18, land: -10, jump: -17, ring: -8, tick: -14, trialStart: -9, apple: -9, rune: -9, beacon: -7, stormEmpty: -8, stormRestored: -8, stormFull: -16, flyStart: -12, nearMiss: -20, saga: -20, respawn: -14, uiClick: -16, uiHover: -26 }
+const TARGET = { cast: -9, attach: -7, release: -8, boostStart: -6, glideStart: -16, diveStart: -11, slam: -3, zip: -8, bolt: -5, thunder: -10, footstep: -18, land: -10, jump: -17, ring: -8, tick: -14, trialStart: -9, apple: -9, rune: -9, beacon: -7, stormEmpty: -8, stormRestored: -8, stormFull: -16, flyStart: -12, nearMiss: -20, saga: -20, respawn: -14, catch: -15, uiClick: -16, uiHover: -26 }
 
 // representative options for each sound when rendered offline
 const OPTS = {
   cast: { speed: 60 }, attach: { speed: 70 }, release: { speed: 90, quality: 1 }, land: { speed: 50, hard: true }, slam: { power: 1 },
   footstep: { speed: 10 }, ring: { index: 2, total: 10 }, trialFinish: { medal: 'gold' }, diveStart: { speed: 80 }, thunder: { dist: 0.3, power: 1 },
-  nearMiss: { speed: 70 }, saga: { combo: 3 },
+  nearMiss: { speed: 70 }, saga: { combo: 3 }, catch: { power: 0.8 },
 }
 
 function measure(buf, from = 0, to = buf.length) {
@@ -83,7 +83,7 @@ async function renderMusic() {
   for (const [k, I, N] of [['calm', 0.1, 0], ['mid', 0.5, 0], ['intense', 1, 0], ['night', 0.5, 1]]) {
     const dur = 60, ac = new OfflineAudioContext(2, SR * dur, SR)
     const gr = buildGraph(ac)
-    const mu = createMusic(ac, gr.music, gr.rvIn, 0)
+    const mu = createMusic(ac, gr.music, gr.mSend, 0)
     mu.setMood(I, N, 0)
     for (let t = 0; t < dur; t += 0.1) mu.tick(t)
     const t0 = performance.now()
@@ -94,13 +94,43 @@ async function renderMusic() {
   return out
 }
 
+// 60 s worst-case session through the real master chain: music, wind, flight loops and a dense cue schedule.
+// Reports the max master peak and the loudest 1 s RMS window.
+async function renderBusy() {
+  const dur = 60, ac = new OfflineAudioContext(2, SR * dur, SR)
+  const gr = buildGraph(ac)
+  const mu = createMusic(ac, gr.music, gr.mSend, 0)
+  mu.setMood(0.9, 0, 0)
+  for (let t = 0; t < dur; t += 0.1) mu.tick(t)
+  const L = createLayers(ac, gr.amb, gr.sfx)
+  for (let t = 0; t < dur; t += 0.25) {
+    const ph = t % 20, flying = ph > 8 && ph < 16
+    L.update({ speed: 70 + 40 * Math.sin(t * 0.4), alt: 150, flying, boosting: flying && ph > 11, diving: ph > 16, tether: !flying && ph < 8 }, t, t)
+  }
+  const sched = [[0.55, 'cast', {}], [0.55, 'attach', { speed: 70 }], [1.7, 'release', { speed: 90, quality: 1, gain: 1 }], [2.6, 'perfect', {}], [2.5, 'bolt', {}],
+    [2.5, 'thunder', { dist: 0.2, power: 1, gain: 1.4 }], [6, 'slam', { power: 1 }], [6, 'land', { speed: 60, hard: true }], [3.1, 'ring', { index: 3, total: 8 }],
+    [4.3, 'zip', {}], [4.3, 'zipArrive', {}], [5.2, 'jumpBlast', {}], [7, 'boostStart', {}], [3.7, 'bonk', { speed: 70 }], [9, 'apple', {}]]
+  let n = 0
+  for (const [every, name, o] of sched) for (let t = 1 + (n++ * 0.37) % every; t < dur - 1; t += every) voice(ac, gr, name, o, t)
+  const b = await ac.startRendering()
+  let peak = 0, win = -180
+  const d0 = b.getChannelData(0), d1 = b.getChannelData(1)
+  for (let w = 0; w + SR <= b.length; w += SR / 2) {
+    let sum = 0
+    for (let i = w; i < w + SR; i++) { const a = Math.abs(d0[i]), c = Math.abs(d1[i]); if (a > peak) peak = a; if (c > peak) peak = c; sum += d0[i] * d0[i] + d1[i] * d1[i] }
+    win = Math.max(win, db(Math.sqrt(sum / (2 * SR))))
+  }
+  return { name: 'busy60', peak: db(peak), maxRms1s: win, rms: measure(b).rms }
+}
+
 export async function runReport() {
-  const report = { sfx: [], layers: [], music: [], done: false }
+  const report = { sfx: [], layers: [], music: [], busy: null, done: false }
   const t0 = performance.now()
   try {
     for (const name of Object.keys(SFX)) report.sfx.push(await renderSfx(name))
     report.layers = await renderLayers()
     report.music = await renderMusic()
+    report.busy = await renderBusy()
   } catch (e) { report.error = String((e && e.stack) || e); console.error(e) }
   report.total_ms = Math.round(performance.now() - t0)
   report.done = true

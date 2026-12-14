@@ -1,12 +1,13 @@
-// Dev harness for the Thor character: ?test=thor  [&pose=<mode>] [&cam=0..3] [&storm=0..100] [&dist=5]
+// Dev harness for the Thor character: ?test=thor  [&pose=<mode>] [&cam=0..4] [&storm=0..100] [&dist=5] [&ts=0.1 slow motion] [&x=&z= spot]
 // Cycles through every gameplay mode (3 s each) by writing the player state and emitting events.
 import { createThor } from '../player/thor.js'
 import { player } from '../player/state.js'
 import { groundHeight } from '../world/layout.js'
 import { events } from '../core/events.js'
 
-const MODES = ['idle', 'walk', 'run', 'sprint', 'jump', 'cast', 'swing', 'release', 'hover', 'fly', 'boost', 'glide', 'dive', 'zip', 'slam']
+const MODES = ['idle', 'walk', 'run', 'sprint', 'jump', 'cast', 'swing', 'release', 'hover', 'fly', 'boost', 'glide', 'dive', 'zip', 'slam', 'catch']
 const DUR = 3
+const PI_ = Math.PI
 
 export async function setup({ THREE, scene, camera, ctx }) {
   const params = new URLSearchParams(location.search)
@@ -16,11 +17,14 @@ export async function setup({ THREE, scene, camera, ctx }) {
   const stormParam = parseFloat(params.get('storm') || '100')
   const tyParam = parseFloat(params.get('ty') || '0.05')
   const dyParam = params.get('dy')
+  const ts = parseFloat(params.get('ts') || '1') // time scale for catching fast moments in stills
+  let sim = 0
   const tFix = params.get('t') != null ? parseFloat(params.get('t')) : null // freeze the mode clock for stills
 
   const thor = createThor(ctx)
   window.__thorChar = thor
-  const X0 = 0, Z0 = 40
+  // a flat, lit, building-free paved plaza (override with &x= &z=)
+  const X0 = parseFloat(params.get('x') || '56'), Z0 = parseFloat(params.get('z') || '20')
   const gy = (x, z) => { const h = groundHeight(x, z); return isFinite(h) ? h : 300 }
   const G0 = gy(X0, Z0)
 
@@ -87,6 +91,15 @@ export async function setup({ THREE, scene, camera, ctx }) {
       } else if (p < 1.6) {
         player.casting = 0; player.hammerOut = true; hammerPos.copy(anchor)
       } else { player.casting = 0; player.hammerOut = false }
+    },
+    // short throw and return, for the hammer arc and the catch recoil
+    catch(t) {
+      setKin(X0, G0, Z0, 0, 0, 0, 0.3)
+      const p = t % 2
+      anchor.set(X0 + 3, G0 + 5, Z0 - 8)
+      player.castTarget.copy(anchor)
+      player.casting = 0; player.hammerOut = p < 0.7
+      if (p < 0.7) hammerPos.copy(anchor)
     },
     swing(t) {
       const p = t % 3
@@ -190,6 +203,7 @@ export async function setup({ THREE, scene, camera, ctx }) {
       if (c === 0) { off = 0; dy = 1.3 } // the game camera: behind and slightly above
       else if (c === 1) { off = Math.PI / 2; dy = 0.3; d = dist * 0.8 }
       else if (c === 2) { off = Math.PI; dy = 0.6; d = dist * 0.85 }
+      else if (c === 4) { off = PI_ - 0.7; dy = 0.5; d = dist * 0.8 } // front three-quarter
       else { off = -0.75; dy = 1.3; d = dist * 0.65 }
     }
     const a = player.facing + off
@@ -201,6 +215,8 @@ export async function setup({ THREE, scene, camera, ctx }) {
   let frame = 0
   return {
     update(dt, time) {
+      if (ts !== 1) { dt *= ts; sim += dt; time = sim }
+      window.__thorSim = time
       const idx = poseParam ? Math.max(0, MODES.indexOf(poseParam)) : Math.floor(Math.max(0, time) / DUR) % MODES.length
       const name = MODES[idx]
       if (name !== lastMode) { lastMode = name; modeT0 = time; resetFlags(); player.hammerOut = false; released = false; player.storm = stormParam }

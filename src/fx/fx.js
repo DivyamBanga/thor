@@ -882,6 +882,14 @@ export function createFX({ ctx, thor, post, camera }) {
       if (n > 0.5 && i < 3) spark(d.pos.x, d.pos.y + 1, d.pos.z, rx * 6, ry * 4 + 1, rz * 6, rr(0.15, 0.3), 0.04, false, 14)
     }
   })
+  // Mjolnir smacking back into the fist (thor.js 'hammerCatch'): a small crackle of ice-blue sparks
+  on('hammerCatch', (d) => {
+    if (!d || !d.pos) return
+    for (let i = 0, c = nq(2 + 4 * (d.power || 0.6)); i < c; i++) {
+      rdir()
+      spark(d.pos.x, d.pos.y, d.pos.z, rx * 3, Math.abs(ry) * 2 + 0.4, rz * 3, rr(0.08, 0.18), 0.025, false, 14)
+    }
+  })
   on('nearMiss', (d) => d && nearMiss(d.pos, d.speed))
   on('stormFull', () => stormFull())
   on('ring', (d) => {

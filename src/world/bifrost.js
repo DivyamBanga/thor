@@ -95,6 +95,41 @@ const HAZE_FS = /* glsl */ `
     gl_FragColor = vec4(vec3(1.0, 0.72, 0.38) * 1.8, k);
   }`
 
+// Range ribbon: a camera-facing prismatic halo whose width grows with distance, so the road still reads as a
+// broad shimmering rainbow band from the city (the flat road foreshortens to a wire at grazing angles).
+const RIB_VS = /* glsl */ `
+  attribute vec3 tg; attribute vec3 sd; attribute vec2 rb;
+  varying float vU; varying float vL; varying float vD;
+  void main() {
+    vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+    vec3 toCam = cameraPosition - wp;
+    float d = length(toCam);
+    vec3 c = cross(tg, toCam / d);
+    float lc = length(c);
+    vec3 s = normalize(mix(sd, c / max(lc, 1e-4) * (dot(c, sd) >= 0.0 ? 1.0 : -1.0), smoothstep(0.08, 0.4, lc)));
+    float hw = max(HALF_W * 1.1, d * 0.05);
+    vU = rb.x; vL = rb.y; vD = d;
+    gl_Position = projectionMatrix * viewMatrix * vec4(wp + s * rb.x * hw, 1.0);
+  }`
+const RIB_FS = /* glsl */ `
+  ${UNIFORMS_GLSL}
+  ${NOISE_GLSL}
+  varying float vU; varying float vL; varying float vD;
+  void main() {
+    float a = abs(vU);
+    float far = smoothstep(220.0, 800.0, vD);
+    float flow = fbm2(vec2(vL * 0.02 - uTime * 0.4, a * 3.0));
+    float pulse = pow(0.5 + 0.5 * sin(vL * 0.045 - uTime * 3.0), 5.0);
+    float hue = a * 1.1 - vL * 0.003 + uTime * 0.04 + flow * 0.25;
+    vec3 prism = 0.5 + 0.5 * cos(6.2831 * (hue + vec3(0.0, 0.33, 0.67)));
+    float body = smoothstep(1.0, 0.05, a);
+    float core = exp(-a * a * 20.0);
+    float band = smoothstep(0.1, 0.4, a) * (0.7 + 0.5 * flow);
+    vec3 col = vec3(1.0, 0.82, 0.5) * core * (1.1 + 1.2 * pulse) + prism * band * 2.6;
+    float k = far * (0.6 + 0.4 * flow);
+    gl_FragColor = vec4(col, body * k);
+  }`
+
 const SPARK_VS = /* glsl */ `
   uniform float uTime;
   attribute vec4 seed; // x: phase, y: speed, z: size, w: hue
@@ -249,6 +284,36 @@ async function buildBridge(ctx) {
     haze.frustumCulled = false
     haze.renderOrder = 6
     ctx.add(haze)
+  }
+
+  {
+    const rn = frames.length, rp = new Float32Array(rn * 2 * 3), rt = new Float32Array(rn * 2 * 3), rs = new Float32Array(rn * 2 * 3), rbv = new Float32Array(rn * 2 * 2)
+    for (let j = 0; j < rn; j++) {
+      const f = frames[j]
+      place(f, 0, 2.5, tmp)
+      for (let k = 0; k < 2; k++) {
+        const v = j * 2 + k
+        rp.set([tmp.x, tmp.y, tmp.z], v * 3); rt.set([f.t.x, f.t.y, f.t.z], v * 3); rs.set([f.side.x, f.side.y, f.side.z], v * 3)
+        rbv[v * 2] = k ? 1 : -1; rbv[v * 2 + 1] = f.l
+      }
+    }
+    const ri = []
+    for (let j = 0; j < rn - 1; j++) { const a = j * 2; ri.push(a, a + 1, a + 3, a, a + 3, a + 2) }
+    const rg = new THREE.BufferGeometry()
+    rg.setAttribute('position', new THREE.BufferAttribute(rp, 3))
+    rg.setAttribute('tg', new THREE.BufferAttribute(rt, 3))
+    rg.setAttribute('sd', new THREE.BufferAttribute(rs, 3))
+    rg.setAttribute('rb', new THREE.BufferAttribute(rbv, 2))
+    rg.setIndex(ri)
+    rg.computeBoundingSphere()
+    const ribbon = new THREE.Mesh(rg, new THREE.ShaderMaterial({
+      uniforms: { ...U }, vertexShader: RIB_VS.replace('HALF_W', HW.toFixed(2)), fragmentShader: RIB_FS,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }))
+    ribbon.name = 'bifrost-ribbon'
+    ribbon.frustumCulled = false
+    ribbon.renderOrder = 6
+    ctx.add(ribbon)
   }
 
   // ---- invisible solid deck + hull (collision only) ----

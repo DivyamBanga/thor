@@ -20,10 +20,13 @@ const C = (h) => new THREE.Color(h)
 // ----------------------------------------------------------------------------------------------
 
 // Lumpy ellipsoid: leaf clumps, bushes, boulders. Normals blend toward the canopy centre (soft painterly shading).
+// Canopy lobes also take p.tufts (small satellite lobes that break the silhouette), p.alt ({lo,hi}: a second
+// colour family blended in by noise), p.dark (interior darkening) and p.cr (crown radius for that).
+const hash1 = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }
 function blob(b, cx, cy, cz, rx, ry, rz, p) {
   const segs = p.segs ?? 7, rings = p.rings ?? 3, seed = p.seed ?? 0, bump = p.bump ?? 0.16
-  const kind = p.kind ?? KIND.LEAF, cc = p.cc, w = p.soft ?? 0.55
-  const tint = p.tint ?? 1
+  const kind = p.kind ?? KIND.LEAF, cc = p.cc, w = p.soft ?? (p.alt ? 0.82 : 0.55)
+  const tint = p.tint ?? 1, alt = p.alt, dark = p.dark ?? 0, cr = p.cr ?? Math.max(rx, rz) * 2.4
   b.grid(segs, rings, (i, j) => {
     const th = (i / segs) * TAU, ph = (j / rings) * Math.PI
     const sr = Math.sin(ph), uy = Math.cos(ph), ux = Math.cos(th) * sr, uz = Math.sin(th) * sr
@@ -32,22 +35,40 @@ function blob(b, cx, cy, cz, rx, ry, rz, p) {
     let nx = ux / rx, ny = uy / ry, nz = uz / rz
     let l = Math.hypot(nx, ny, nz) || 1
     nx /= l; ny /= l; nz /= l
+    let sh = 1
     if (cc) {
       const ax = x - cc[0], ay = y - cc[1], az = z - cc[2]
       l = Math.hypot(ax, ay, az) || 1
       nx = nx * (1 - w) + (ax / l) * w; ny = ny * (1 - w) + (ay / l) * w; nz = nz * (1 - w) + (az / l) * w
-      l = Math.hypot(nx, ny, nz) || 1
-      nx /= l; ny /= l; nz /= l
+      const l2 = Math.hypot(nx, ny, nz) || 1
+      nx /= l2; ny /= l2; nz /= l2
+      if (dark) sh = 1 - dark * (1 - smoothstep(0.15, 0.95, l / cr))
     }
     const t = clamp(0.5 + 0.55 * ny + 0.18 * Math.sin(th * 3 + seed + j * 1.7), 0, 1)
-    let r = lerp(p.lo.r, p.hi.r, t), g = lerp(p.lo.g, p.hi.g, t), bl = lerp(p.lo.b, p.hi.b, t)
+    let lo = p.lo, hi = p.hi
+    if (alt) {
+      const m = smoothstep(0.3, 0.6, 0.5 + 0.7 * NZ.n3(x * 0.32 + seed, y * 0.32, z * 0.32))
+      lo = { r: lerp(lo.r, alt.lo.r, m), g: lerp(lo.g, alt.lo.g, m), b: lerp(lo.b, alt.lo.b, m) }
+      hi = { r: lerp(hi.r, alt.hi.r, m), g: lerp(hi.g, alt.hi.g, m), b: lerp(hi.b, alt.hi.b, m) }
+    }
+    let r = lerp(lo.r, hi.r, t), g = lerp(lo.g, hi.g, t), bl = lerp(lo.b, hi.b, t)
     if (p.moss) {
       const m = smoothstep(0.3, 0.75, ny) * 0.85
       r = lerp(r, p.moss.r, m); g = lerp(g, p.moss.g, m); bl = lerp(bl, p.moss.b, m)
     }
+    if (alt) sh *= 0.62 + 0.42 * smoothstep(-0.7, 0.5, ny) // shaded underside, sunlit top
     const ao = lerp(p.ao0 ?? 0.5, 1, smoothstep(-0.75, 0.55, ny))
-    return { x, y, z, nx, ny, nz, r: r * tint, g: g * tint, b: bl * tint, kind, glow: p.glow ?? 0, ao, rough: p.rough ?? 0.8 }
+    const gl = (p.glow ?? 0) * (alt ? 0.55 + 0.9 * t : 1)
+    return { x, y, z, nx, ny, nz, r: r * tint * sh, g: g * tint * sh, b: bl * tint * sh, kind, glow: gl, ao: ao * (0.65 + 0.35 * sh), rough: p.rough ?? 0.8 }
   })
+  // satellite tufts on the silhouette: overlapping lobes of different sizes
+  for (let q = 0; q < (p.tufts ?? 0); q++) {
+    const a = hash1(seed * 7.3 + q * 3.1) * TAU, e = 0.15 + 0.85 * hash1(seed * 3.7 + q * 5.9)
+    const sy = Math.sqrt(1 - e * e) * (hash1(seed + q * 1.3) < 0.3 ? -0.5 : 1)
+    const tr = Math.max(rx, rz) * (0.28 + 0.22 * hash1(seed * 1.9 + q * 2.3))
+    blob(b, cx + Math.cos(a) * e * rx * 0.92, cy + sy * ry * 0.85, cz + Math.sin(a) * e * rz * 0.92, tr, tr * 0.85, tr,
+      { ...p, tufts: 0, segs: 6, rings: 3, seed: seed + q * 1.7 + 11, bump: 0.2 })
+  }
 }
 
 // Drooping, jagged spruce bough skirt around the Y axis (apex at y+h, tips at y).
@@ -139,10 +160,10 @@ function makeOak(ctx, name, o) {
     const from = [0, 3.9 + r.range(0, 0.6), 0], to = [Math.cos(a) * len, 8 + r.range(0, 1.6), Math.sin(a) * len]
     b.rod(from, to, 0.6, 0.26, 6, bark('#473224'))
     const rx = r.range(4.4, 5.4)
-    blob(b, to[0], to[1] + 2.2, to[2], rx, rx * 0.74, rx, { lo: o.lo, hi: o.hi, cc, seed: k * 2.3 + o.seed, bump: 0.18, ao0: 0.4, glow: o.glow })
+    blob(b, to[0], to[1] + 2.2, to[2], rx, rx * 0.74, rx, { lo: o.lo, hi: o.hi, alt: o.alt, cc, seed: k * 2.3 + o.seed, bump: 0.2, ao0: 0.4, glow: o.glow, segs: 9, rings: 4, tufts: 2, dark: 0.32, cr: 9 })
   }
-  blob(b, 0, 11.6, 0, 6.2, 4.3, 6.2, { lo: o.lo, hi: o.hi, cc, seed: o.seed, bump: 0.16, ao0: 0.55, glow: o.glow })
-  blob(b, 0.5, 7.2, -0.3, 4.2, 2.6, 4.4, { lo: o.lo, hi: o.hi, cc, seed: o.seed + 9, bump: 0.18, ao0: 0.3, glow: o.glow })
+  blob(b, 0, 11.6, 0, 6.2, 4.3, 6.2, { lo: o.lo, hi: o.hi, alt: o.alt, cc, seed: o.seed, bump: 0.18, ao0: 0.55, glow: o.glow, segs: 10, rings: 4, tufts: 3, dark: 0.3, cr: 9 })
+  blob(b, 0.5, 7.2, -0.3, 4.2, 2.6, 4.4, { lo: o.lo, hi: o.hi, alt: o.alt, cc, seed: o.seed + 9, bump: 0.18, ao0: 0.3, glow: o.glow, tufts: 1, dark: 0.4, cr: 9 })
   return finish(b, { h: H + 1, tr: 1.2, cr: 8 })
 }
 
@@ -153,7 +174,7 @@ function makeAsh(ctx, name, o) {
   const cc = [0.3, 14.5, 0]
   ;[[0.2, 15.2, 0, 4.4, 5.0], [2.7, 11.8, 1.1, 3.4, 3.4], [-2.6, 12.5, -1.0, 3.3, 3.6], [0.4, 19.6, 0.2, 3.1, 3.4], [1.6, 16.4, -2.4, 3.0, 3.2], [-1.8, 16.8, 2.2, 3.0, 3.1]].forEach(([x, y, z, rx, ry], i) => {
     if (i > 0 && i < 3) b.rod([0.2, 8.5, 0], [x * 0.7, y - 1.5, z * 0.7], 0.3, 0.16, 5, bark('#5a4a3c'))
-    blob(b, x, y, z, rx, ry, rx, { lo: o.lo, hi: o.hi, cc, seed: i * 1.9 + o.seed, bump: 0.17, ao0: 0.4 + 0.04 * i })
+    blob(b, x, y, z, rx, ry, rx, { lo: o.lo, hi: o.hi, alt: o.alt, cc, seed: i * 1.9 + o.seed, bump: 0.2, ao0: 0.4 + 0.04 * i, segs: 9, rings: 4, tufts: 2, dark: 0.3, cr: 9 })
   })
   return finish(b, { h: H, tr: 0.8, cr: 5.5 })
 }
@@ -170,7 +191,7 @@ function makeBirch(ctx, name, o) {
   const cc = [0, 9, 0]
   ;[[0.3, 11.4, 0, 1.9, 2.3], [1.9, 9.4, 0.9, 1.7, 2.1], [-1.9, 9.8, -0.8, 1.7, 2.1], [0.4, 7.6, -1.7, 1.5, 1.9], [-0.6, 7.2, 1.7, 1.5, 1.9], [1.5, 11.2, -1.4, 1.5, 1.8], [-1.4, 11.6, 1.3, 1.5, 1.8], [2.5, 7.6, 1.2, 1.3, 1.6], [-2.5, 8.2, 0.2, 1.3, 1.6]].forEach(([x, y, z, rx, ry], i) => {
     if (i > 0 && i < 6) b.rod([pts[3][0], 6.5 + i * 0.3, pts[3][2]], [x * 0.6, y - 1.2, z * 0.6], 0.12, 0.07, 4, bark('#8a7a66', { aoLow: 1 }))
-    blob(b, x, y, z, rx, ry, rx, { lo: o.lo, hi: o.hi, cc, seed: i * 2.1 + s, bump: 0.22, ao0: 0.45, glow: o.glow, soft: 0.5, segs: 6 })
+    blob(b, x, y, z, rx, ry, rx, { lo: o.lo, hi: o.hi, alt: o.alt, cc, seed: i * 2.1 + s, bump: 0.24, ao0: 0.45, glow: o.glow * 0.75, segs: 9, rings: 4, tufts: 2, dark: 0.4, cr: 5 })
   })
   return finish(b, { h: H, tr: 0.34, cr: 3.5 })
 }
@@ -181,7 +202,7 @@ function makeRowan(ctx, name) {
   const cc = [0, 5.3, 0]
   const lo = C('#7e2c1a'), hi = C('#d4742c')
   ;[[0, 6.2, 0, 2.9, 2.2], [1.8, 4.6, 0.7, 2.1, 1.7], [-1.7, 4.8, -0.8, 2.1, 1.7], [0.2, 4.4, -1.8, 1.8, 1.5]].forEach(([x, y, z, rx, ry], i) => {
-    blob(b, x, y, z, rx, ry, rx, { lo, hi, cc, seed: i * 1.3, bump: 0.2, ao0: 0.45, glow: 0.12 })
+    blob(b, x, y, z, rx, ry, rx, { lo, hi, alt: { lo: C('#a8381a'), hi: C('#f08a30') }, cc, seed: i * 1.3, bump: 0.22, ao0: 0.45, glow: 0.12, segs: 8, tufts: 2, dark: 0.3, cr: 4.5 })
   })
   const red = C('#a8201a'), red2 = C('#e04a28')
   ;[[1.2, 6.2, 2.0], [-1.6, 5.9, 1.6], [2.4, 4.4, 1.6], [-2.2, 4.6, -1.2], [0.4, 7.4, 1.4], [1.6, 4.0, -2.0]].forEach(([x, y, z], i) => {
@@ -196,7 +217,7 @@ function makeApple(ctx, name) {
   const cc = [0, 3.8, 0]
   const lo = C('#3c5a22'), hi = C('#7d9a38')
   ;[[0, 4.6, 0, 3.4, 2.2], [2.2, 3.5, 0.8, 2.4, 1.7], [-2.1, 3.6, -0.7, 2.4, 1.7], [0.3, 3.4, -2.2, 2.1, 1.5]].forEach(([x, y, z, rx, ry], i) => {
-    blob(b, x, y, z, rx, ry, rx, { lo, hi, cc, seed: i * 1.7 + 4, bump: 0.17, ao0: 0.4 })
+    blob(b, x, y, z, rx, ry, rx, { lo, hi, alt: { lo: C('#4e5c1e'), hi: C('#a2b046') }, cc, seed: i * 1.7 + 4, bump: 0.2, ao0: 0.4, segs: 8, tufts: 2, dark: 0.3, cr: 5 })
   })
   const f1 = C('#b02a1c'), f2 = C('#e2a636')
   ;[[1.8, 3.0, 1.9], [-2.0, 3.2, 1.2], [2.8, 3.5, -0.8], [-1.0, 3.0, -2.2], [0.4, 3.0, 2.4], [-2.9, 3.6, -0.5]].forEach(([x, y, z], i) => {
@@ -206,7 +227,8 @@ function makeApple(ctx, name) {
 }
 
 const GLASIR_PAL = [
-  ['#4e100c', '#a6301a'], ['#6e2c0e', '#c45c20'], ['#7a4c0c', '#d09420'], ['#5e180f', '#b84a1c'], ['#80600f', '#d4a634'],
+  ['#7a4c0c', '#d4901a'], ['#8a5c10', '#e4ac2e'], ['#6e2c0e', '#d4802a'], ['#5a1a10', '#c24c1c'], ['#8c6a14', '#ecbc46'], ['#82580e', '#dca028'],
+  ['#6a140e', '#d6442a'], ['#7a1e0c', '#e0602a'], // crimson and scarlet: lobes blend with a second pick, so reds need the numbers to survive
 ].map(([a, b]) => [C(a), C(b)])
 
 // The ancient trees of Glasir: gnarled twisting trunk, buttress roots, long limbs, red-gold crowns.
@@ -232,6 +254,8 @@ function makeGlasir(ctx, name, o) {
   const glow = o.glow
   const bs = o.bs
   const pal = () => r.pick(GLASIR_PAL)
+  const ar = ctx.rng(name + '-alt') // own stream so limb layout stays put
+  const altOf = () => { const [lo, hi] = ar.pick(GLASIR_PAL); return { lo, hi } }
   for (let l = 0; l < o.limbs; l++) {
     const a = (l / o.limbs) * TAU + r.range(0, 0.5)
     const si = Math.min(N - 1, Math.round((0.62 + 0.32 * r.next()) * (N - 1)))
@@ -242,21 +266,21 @@ function makeGlasir(ctx, name, o) {
     b.tube([s0, m, e], [tr * 0.55, tr * 0.34, tr * 0.14], 6, trunkStyle)
     const [lo, hi] = pal()
     const rx = H * 0.17 * bs * r.range(0.85, 1.15)
-    blob(b, e[0], e[1] + rx * 0.4, e[2], rx, rx * 0.75, rx, { lo, hi, cc, seed: l * 2.3 + ph, bump: 0.22, ao0: 0.35, glow, segs: 7, rings: 3 })
+    blob(b, e[0], e[1] + rx * 0.4, e[2], rx, rx * 0.75, rx, { lo, hi, alt: altOf(), cc, seed: l * 2.3 + ph, bump: 0.24, ao0: 0.35, glow, segs: 10, rings: 4, tufts: 3, dark: 0.4, cr: H * 0.4 })
     const sat = o.sats
     for (let q = 0; q < sat; q++) {
       const f = r.next() < 0.6 ? [lo, hi] : pal()
       const phi = r.range(0, TAU), sd = rx * r.range(0.9, 1.5), rs = rx * r.range(0.5, 0.75)
       const along = r.range(-0.35, 0.15)
       blob(b, e[0] + Math.cos(phi) * sd + Math.cos(a) * len * along, e[1] + rx * r.range(-0.2, 0.9), e[2] + Math.sin(phi) * sd + Math.sin(a) * len * along, rs, rs * 0.75, rs,
-        { lo: f[0], hi: f[1], cc, seed: l * 1.7 + q * 3.1, bump: 0.24, ao0: 0.35, glow, segs: 6, rings: 3 })
+        { lo: f[0], hi: f[1], alt: altOf(), cc, seed: l * 1.7 + q * 3.1, bump: 0.26, ao0: 0.35, glow, segs: 8, rings: 3, tufts: 1, dark: 0.4, cr: H * 0.4 })
     }
   }
   const top = pts[N - 1], [lo, hi] = pal()
-  blob(b, top[0], top[1] + H * 0.14, top[2], H * 0.2 * bs, H * 0.15 * bs, H * 0.2 * bs, { lo, hi, cc, seed: ph + 7, bump: 0.2, ao0: 0.5, glow, segs: 7, rings: 3 })
+  blob(b, top[0], top[1] + H * 0.14, top[2], H * 0.2 * bs, H * 0.15 * bs, H * 0.2 * bs, { lo, hi, alt: altOf(), cc, seed: ph + 7, bump: 0.22, ao0: 0.5, glow, segs: 10, rings: 4, tufts: 4, dark: 0.3, cr: H * 0.4 })
   for (let q = 0; q < o.sats; q++) {
     const f = pal(), phi = r.range(0, TAU), sd = H * 0.17 * bs * r.range(0.4, 1.0), rs = H * 0.1 * bs * r.range(0.8, 1.2)
-    blob(b, top[0] + Math.cos(phi) * sd, top[1] + H * r.range(0.04, 0.24), top[2] + Math.sin(phi) * sd, rs, rs * 0.75, rs, { lo: f[0], hi: f[1], cc, seed: q * 2.9, bump: 0.22, ao0: 0.4, glow, segs: 6, rings: 3 })
+    blob(b, top[0] + Math.cos(phi) * sd, top[1] + H * r.range(0.04, 0.24), top[2] + Math.sin(phi) * sd, rs, rs * 0.75, rs, { lo: f[0], hi: f[1], alt: altOf(), cc, seed: q * 2.9, bump: 0.24, ao0: 0.4, glow, segs: 8, rings: 3, tufts: 1, dark: 0.3, cr: H * 0.4 })
   }
   return finish(b, { h: H * 1.02, tr, cr: H * 0.42 })
 }
@@ -417,11 +441,11 @@ export async function build(ctx) {
   ]
   T.wind = [makeWindPine(ctx, 'wind-a', mixLo('#26432f', '#58804a')), makeWindPine(ctx, 'wind-b', mixLo('#2a4634', '#4f7a48'))]
   T.oak = [
-    makeOak(ctx, 'oak-a', { seed: 1, glow: 0.04, ...mixLo('#33481f', '#7a8c32') }),
-    makeOak(ctx, 'oak-b', { seed: 5, glow: 0.04, ...mixLo('#3a4a22', '#82903a') }),
+    makeOak(ctx, 'oak-a', { seed: 1, glow: 0.04, alt: { lo: C('#3e4a1a'), hi: C('#a2a238') }, ...mixLo('#33481f', '#7a8c32') }),
+    makeOak(ctx, 'oak-b', { seed: 5, glow: 0.04, alt: { lo: C('#2a4a2a'), hi: C('#6e9a42') }, ...mixLo('#3a4a22', '#82903a') }),
   ]
-  T.ash = [makeAsh(ctx, 'ash-a', { seed: 2, ...mixLo('#43602f', '#8da24a') })]
-  T.birch = [makeBirch(ctx, 'birch-a', { seed: 1, glow: 0.16, ...mixLo('#b0781c', '#f0c040') }), makeBirch(ctx, 'birch-b', { seed: -1.4, glow: 0.16, ...mixLo('#b8821e', '#f4cb55') })]
+  T.ash = [makeAsh(ctx, 'ash-a', { seed: 2, alt: { lo: C('#4a5a28'), hi: C('#b2b448') }, ...mixLo('#43602f', '#8da24a') })]
+  T.birch = [makeBirch(ctx, 'birch-a', { seed: 1, glow: 0.16, alt: { lo: C('#a23a16'), hi: C('#dc621e') }, ...mixLo('#a8701a', '#e4a826') }), makeBirch(ctx, 'birch-b', { seed: -1.4, glow: 0.16, alt: { lo: C('#8a2a14'), hi: C('#d4501e') }, ...mixLo('#b07a1c', '#e8b434') })]
   T.rowan = [makeRowan(ctx, 'rowan')]
   T.apple = [makeApple(ctx, 'apple')]
   T.glasir = [
@@ -897,7 +921,7 @@ export async function build(ctx) {
   const cullers = []
   const q = new THREE.Quaternion(), qy = new THREE.Quaternion(), ql = new THREE.Quaternion()
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), mat = new THREE.Matrix4(), col = new THREE.Color()
-  const AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1)
+  const jit = new THREE.Vector3(), AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1)
   let totalTris = 0, meshCount = 0
   const LOD_HI = 320
   // build one InstancedMesh from instance records L[idx..] (stride 9); k scales instance size
@@ -910,6 +934,7 @@ export async function build(ctx) {
       q.copy(qy).multiply(ql)
       pos.set(L[i], L[i + 1], L[i + 2])
       scl.setScalar(L[i + 3] * (typeof k === 'function' ? k(i) : k))
+      if (cast) scl.multiply(jit.set(0.9 + 0.2 * hash1(i * 0.37 + L[i]), 0.96 + 0.08 * hash1(i * 0.91 + L[i + 2]), 0.9 + 0.2 * hash1(i * 0.53 + L[i + 1])))
       mat.compose(pos, q, scl)
       mesh.setMatrixAt(n, mat)
       col.setRGB(L[i + 6], L[i + 7], L[i + 8], THREE.LinearSRGBColorSpace)

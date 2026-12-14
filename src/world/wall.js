@@ -288,6 +288,14 @@ export async function build(ctx) {
   const tierRoof = (x, y0, z, rr, st, hmul = 1) => {
     const h1 = rr * 0.45 * hmul + 2.5, rTop = rr * 0.42
     B.lathe(x, z, [[rr * 1.24, y0 + 0.9], [rr * 1.13, y0], [rr * 0.95, y0 + h1 * 0.12], [rr * 0.75, y0 + h1 * 0.45], [rTop * 1.15, y0 + h1 * 0.9], [rTop, y0 + h1]], 16, st, { capTop: true })
+    // gold eave band and ribs to match the bell roof above: bare, the flared cone read as a flat dark cone
+    const gt = { kind: K.GOLD, color: COL.gold }, o = 0.12 + rr * 0.01
+    const R = [[rr * 1.13, y0], [rr * 0.95, y0 + h1 * 0.12], [rr * 0.75, y0 + h1 * 0.45], [rTop * 1.15, y0 + h1 * 0.9]]
+    F.lathe(x, z, [[rr * 1.12 + o, y0 + h1 * 0.015], [rr * 1.0 + o, y0 + h1 * 0.08]], 16, gt)
+    for (let k = 0; k < 8; k++) {
+      const an = (k + 0.5) / 8 * PI * 2, ca = Math.cos(an), sa = Math.sin(an)
+      F.tube(R.map(([r, y]) => [x + ca * (r + o), y + 0.05, z + sa * (r + o)]), 0.12 + rr * 0.02, 3, gt)
+    }
     F.cylinder(x, y0 - 0.1, z, rr * 1.2, rr * 1.2, 0.1, 16, wood(), { capBottom: true, capTop: false })
     for (let a = 0; a < 4; a++) {
       const ang = a * PI / 2 + 0.7

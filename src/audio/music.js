@@ -18,10 +18,10 @@ export function createMusic(ac, out, send, t0 = 0) {
   const tone_ = ac.createBiquadFilter(); tone_.type = 'lowpass'; tone_.frequency.value = 9000; tone_.Q.value = 0.5
   const bus = ac.createGain(); bus.gain.value = 1
   bus.connect(tone_); tone_.connect(out)
-  const sendG = ac.createGain(); sendG.gain.value = 0.55
+  const sendG = ac.createGain(); sendG.gain.value = 1.0
   tone_.connect(sendG); sendG.connect(send)
   const padBus = ac.createGain(); padBus.gain.value = 1; padBus.connect(bus)
-  const drumBus = ac.createGain(); drumBus.gain.value = 1; drumBus.connect(bus)
+  const drumBus = ac.createGain(); drumBus.gain.value = 0.75; drumBus.connect(bus)
 
   let I = 0.15, N = 0 // intensity, night
   let Ieff = 0.15
@@ -126,7 +126,7 @@ export function createMusic(ac, out, send, t0 = 0) {
       sm(droneG.gain, lerp(0.17, 0.12, N) * (0.8 + 0.35 * Ieff), now, 1.5)
       sm(droneLp.frequency, 230 + 280 * Ieff - 60 * N, now, 2)
       sm(padBus.gain, lerp(1, 0.75, N) * (0.75 + 0.45 * Ieff), now, 2)
-      sm(drumBus.gain, lerp(1, 0.6, N), now, 2)
+      sm(drumBus.gain, lerp(0.75, 0.45, N), now, 2)
     },
     tick(now) {
       if (!started) { started = true }

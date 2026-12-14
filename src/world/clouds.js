@@ -137,6 +137,9 @@ void main() {
   }
   float maxLen = 2600.0;
   bool ok = reliefMarch(ro, rd, uTop, uBot, maxLen, true, hp);
+  // a grazing ray (camera skimming the cloud tops) gets no march: shade and depth-test the flat deck
+  // point, never the camera position (whose depth is undefined)
+  if (!ok) hp = vWp;
   int oct = dist < 1800.0 ? 5 : (dist < 6000.0 ? 4 : 3);
   float eps = max(4.0, dist * 0.0035);
   vec3 H3 = fieldH3(hp.xz, eps, oct);
@@ -393,7 +396,35 @@ export async function build(ctx) {
     for (let i = 0; i < 4; i++) list.push([c.x + rng.gauss() * W * 0.45, c.y - 4, c.z + rng.gauss() * W * 0.3, 40 * c.size, rng.next()])
     if (ci % 4 === 3) await ctx.yield()
   }
-  puffMesh('cumulus', bank)
+  const cum = puffMesh('cumulus', bank)
+  // one draw for every bank means three.js no longer sorts them back to front, and the puffs blend
+  // 'over' without depth writes: order the banks far to near here (cheap: 22 distances, every 15 frames)
+  {
+    const per = bank.length / clusters.length // puffs per bank, pushed bank by bank
+    const src = bank.slice()
+    const order = clusters.map((_, i) => i), last = order.slice()
+    const d2 = new Float32Array(clusters.length)
+    const aP = cum.geometry.getAttribute('aPuff'), aS = cum.geometry.getAttribute('aSeed')
+    let frame = 0
+    cum.onBeforeRender = (r, sc, cam) => {
+      if (frame++ % 15) return
+      const e = cam.matrixWorld.elements // world position, even if the camera is parented
+      for (let i = 0; i < clusters.length; i++) { const c = clusters[i]; d2[i] = (c.x - e[12]) ** 2 + (c.y - e[13]) ** 2 + (c.z - e[14]) ** 2 }
+      order.sort((a, b) => d2[b] - d2[a])
+      let changed = false
+      for (let i = 0; i < order.length; i++) if (order[i] !== last[i]) { changed = true; last[i] = order[i] }
+      if (!changed) return
+      let k = 0
+      for (const ci of order) {
+        for (let j = 0; j < per; j++, k++) {
+          const q = src[ci * per + j]
+          aP.array[k * 4] = q[0]; aP.array[k * 4 + 1] = q[1]; aP.array[k * 4 + 2] = q[2]; aP.array[k * 4 + 3] = q[3]
+          aS.array[k] = q[4]
+        }
+      }
+      aP.needsUpdate = true; aS.needsUpdate = true
+    }
+  }
 
   // wisps hugging the cliffs of the main island and the floating isles
   const wisps = []

@@ -456,8 +456,24 @@ export async function build(ctx) {
         ao = lerp(0.7, 0.35, ss(0, 700, dd))
         c.multiplyScalar(0.9)
       }
+      // weathering: vertical water streaks, hairline cracks, and stained crevices so strata read as stone, not wax
+      const streakV = N.n2(i * 2.6 + k * 1.7, y * 0.006)
+      const crack = 1 - ss(0.0, 0.07, Math.abs(N.n2(i * 0.31 + k * 4.3, y * 0.05)))
+      const grit = N.n2(i * 3.1 + 11, y * 0.35)
+      if (face === 'slab') {
+        c.multiplyScalar(0.86 + 0.28 * streakV * streakV * 2 + 0.1 * grit)
+        c.lerp(rockSlate, 0.18 * ss(0.1, 0.5, streakV))
+        ao *= 1 - 0.5 * crack
+        ao *= 0.8 + 0.2 * ss(0.0, 0.15, t) // crevice darkness hugging the underside above
+        rough = 0.82 + 0.16 * grit
+      } else if (face === 'lip') {
+        c.multiplyScalar(0.95 + 0.12 * grit); ao = 0.8 + 0.2 * grit // less tape-like edge highlight
+      } else if (face === 'under') { ao *= 0.75 + 0.25 * grit }
       // colder, darker toward the cloud sea
       c.lerp(rockDeep, ss(180, 800, dd) * 0.85)
+      // the cloud sea writes its real relief depth, so rock in the top 9 m below SEA_TOP shows in valleys: melt it into cloud
+      const melt = 1 - ss(24, 46, y)
+      if (melt > 0) { c.lerp(cloudMist, melt * 0.85); ao = lerp(ao, 1, melt); rough = 1 }
       void x; void z
       // faint self-light so the cliffs keep their shape in moonlight (invisible at dusk)
       return { r: c.r, g: c.g, b: c.b, kind, ao, rough, glow: 0.05 }
@@ -597,6 +613,7 @@ const rockSlate = lin('#4d4a55')
 const mossC = lin('#566a2c')
 const wetRock = lin('#3a3a3c')
 const rockDeep = lin('#3b3a44')
+const cloudMist = lin('#a8a3b0')
 
 // ---------------------------------------------------------------------------------------------
 // A body of revolution made of rock strata with ledges, overhangs and recesses. Emitted as separate
@@ -640,9 +657,9 @@ function strataSolid(b, c) {
       if (!last) rd = Math.min(rd, Rlip[k + 1][i] - 0.8)
       dd.r[i] = Math.max(2, rd)
       mm.y[i] = cc.y[i] + (dd.y[i] - cc.y[i]) * 0.36
-      mm.r[i] = lerp(cc.r[i], dd.r[i], 0.36) + CN.n2(i * 0.47 + 5, k * 1.9) * (c.crag ?? 2.4) + c.cave(i, k) * -2
+      mm.r[i] = lerp(cc.r[i], dd.r[i], 0.36) + CN.n2(i * 0.47 + 5, k * 1.9) * (c.crag ?? 2.4) + c.cave(i, k) * -2 + (c.crag ? 0 : 1) * (CN.n2(i * 1.9 + k, 3) * 2.2 - Math.abs(CN.n2(i * 0.9 + k * 3.3, 7)) * 7)
       m2.y[i] = cc.y[i] + (dd.y[i] - cc.y[i]) * 0.7
-      m2.r[i] = lerp(cc.r[i], dd.r[i], 0.7) + CN.n2(i * 0.53 + 9, k * 2.3) * (c.crag ?? 2.4) * 1.3
+      m2.r[i] = lerp(cc.r[i], dd.r[i], 0.7) + CN.n2(i * 0.53 + 9, k * 2.3) * (c.crag ?? 2.4) * 1.3 + (c.crag ? 0 : 1) * (CN.n2(i * 2.3 + 5, k * 1.3) * 2.6 - Math.abs(CN.n2(i * 1.1 + k * 2.1, 2)) * 6)
     }
     if (k > 0) bands.push({ face: 'top', j0: lastRow, j1: idx.a, k })
     rows.push(bb); idx.b = rows.length - 1

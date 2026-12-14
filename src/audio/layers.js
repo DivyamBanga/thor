@@ -68,23 +68,23 @@ export function createLayers(ac, ambOut, sfxOut) {
       const g2 = 0.5 + 0.5 * Math.sin(time * 0.47 + 0.4)
       const g3 = 0.5 + 0.5 * Math.sin(time * 0.23 + 2.2) * Math.sin(time * 0.61)
       const sn15 = Math.pow(sn, 1.5), sn13 = Math.pow(sn, 1.3)
-      sm(rumble.g.gain, (0.02 + 0.04 * af + 0.7 * sn15) * (0.8 + 0.25 * g1), now, 0.25)
+      sm(rumble.g.gain, (0.02 + 0.04 * af + 0.5 * sn15) * (0.8 + 0.25 * g1), now, 0.25)
       sm(rumble.bq.frequency, 90 + 260 * sn, now, 0.3)
-      const mid = (0.012 + 0.03 * g2 + 0.025 * af * g1 + 0.38 * sn13) * (1 + 0.25 * g2)
+      const mid = (0.012 + 0.03 * g2 + 0.025 * af * g1 + 0.26 * sn13) * (1 + 0.25 * g2)
       sm(midL.g.gain, mid, now, 0.25); sm(midR.g.gain, mid * (0.9 + 0.2 * g1), now, 0.25)
       const mf = 380 + 1500 * sn + 200 * g2
       sm(midL.bq.frequency, mf, now, 0.3); sm(midR.bq.frequency, mf * 1.12, now, 0.3)
       const ws = clamp01((sn - 0.2) / 0.8)
-      const wh = (0.004 * af * g3 + 0.2 * ws * ws * (0.7 + 0.3 * g3) * (0.85 + 0.35 * af) + (st.diving ? 0.1 * sn : 0)) * 1
+      const wh = (0.004 * af * g3 + 0.14 * ws * ws * (0.7 + 0.3 * g3) * (0.85 + 0.35 * af) + (st.diving ? 0.07 * sn : 0)) * 1
       sm(whistA.g.gain, wh, now, 0.2); sm(whistB.g.gain, wh * 0.6, now, 0.2)
       const wf = 1500 + 2300 * sn + 350 * g3 + (st.diving ? 500 * sn : 0)
       sm(whistA.bq.frequency, wf, now, 0.25); sm(whistB.bq.frequency, wf * 1.31, now, 0.25)
 
       // flight roar
       const fl = st.flying ? 1 : 0, bo = fl && st.boosting ? 1 : 0
-      if (fl) { if (!flyOn) { fly.connect(sfxOut); flyOn = true } flyOffAt = now + 1.5 }
+      if (fl) { if (!flyOn) { fly.connect(sfxOut); flyOn = true } flyOffAt = now + 2.4 }
       else if (flyOn && now > flyOffAt) { fly.disconnect(); flyOn = false }
-      const fa = fl * (0.2 + 0.18 * bo + 0.1 * sn)
+      const fa = fl * (0.15 + 0.08 * bo + 0.05 * sn)
       sm(fly.gain, fa, now, fl ? 0.18 : 0.4)
       const ff = (46 + st.speed * 0.32) * (1 + 0.3 * bo)
       for (let i = 0; i < 4; i++) sm(flyOsc[i].frequency, ff * (i < 2 ? 1 : 1.5), now, 0.2)
