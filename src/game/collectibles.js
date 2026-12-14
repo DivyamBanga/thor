@@ -343,7 +343,7 @@ function placeApples(ctx, P) {
   ]))
 
   g('far', [
-    () => [L.START.x + 11, L.START.y + 3, L.START.z + 4],
+    () => [L.LANDMARKS.hlidskjalf.x + 11, L.START.y + 3, L.LANDMARKS.hlidskjalf.z + 4],
     () => [L.HIMINBJORG.x, L.HIMINBJORG.top + L.HIMINBJORG.towerHeight + 4, L.HIMINBJORG.z],
     () => { const p = L.BIFROST.points[3]; return [p[0] + 18, p[1] + 14, p[2]] },
     () => { const p = L.BIFROST.points[5]; return [p[0] - 16, p[1] - 30, p[2]] },
@@ -730,8 +730,9 @@ function placeBeacons(ctx, P) {
   const pois = ctx.pois.filter((p) => p.type === 'beacon-spot')
   for (const p of spread(pois, BEACONS_TOTAL)) add(p.x, p.y, p.z, 60)
   // Hlidskjalf's high seat
-  if (out.length < BEACONS_TOTAL && !pois.some((p) => Math.hypot(p.x - L.START.x, p.z - L.START.z) < 120)) {
-    const x = L.START.x + 30, z = L.START.z + 24
+  const crown = L.LANDMARKS.hlidskjalf
+  if (out.length < BEACONS_TOTAL && !pois.some((p) => Math.hypot(p.x - crown.x, p.z - crown.z) < 120)) {
+    const x = crown.x + 30, z = crown.z + 24
     const s = P.surf(x, z, L.START.y + 40, 120)
     add(x, Number.isFinite(s) ? s : L.START.y - 2, z, 60)
   }

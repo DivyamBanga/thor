@@ -453,8 +453,8 @@ function brazier(G, x, y, z, s = 1, glow = 2.6) {
   const { S, T } = G
   S.cylinder(x, y, z, 0.28 * s, 0.2 * s, 1.4 * s, 6, { color: C.iron, kind: KIND.IRON })
   S.cylinder(x, y + 1.3 * s, z, 0.5 * s, 0.9 * s, 0.7 * s, 8, { color: C.iron, kind: KIND.IRON, aoLow: 0.7 }, { capTop: false })
-  T.sphere(x, y + 2.05 * s, z, 0.75 * s, 0.6 * s, 0.75 * s, 7, 5, { color: C.ember, kind: KIND.PLAIN, glow }, { top: true })
-  T.cylinder(x, y + 2.0 * s, z, 0.4 * s, 0.0, 1.5 * s, 6, { color: '#ffb050', kind: KIND.PLAIN, glow: glow * 0.9 })
+  T.sphere(x, y + 2.05 * s, z, 0.75 * s, 0.32 * s, 0.75 * s, 7, 4, { color: C.ember, kind: KIND.PLAIN, glow }, { top: true })
+  T.flame(x, y + 2.1 * s, z, 0.5 * s)
 }
 
 // Banner on a pole: cloth quad on the foliage builder

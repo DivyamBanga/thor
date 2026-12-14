@@ -107,7 +107,8 @@ function loft(b, fn, nu, nv, style, o = {}) {
   }
   b.grid(nu, nv, (i, j) => {
     const u = i / nu, v = j / nv
-    fn(u, v, _a); fn(u + e, v, _b); fn(u - e, v, _c); fn(u, v + e, _d); fn(u, v - e, _e)
+    // one-sided at the v edges: profile curves (pow etc.) are only defined on 0..1
+    fn(u, v, _a); fn(u + e, v, _b); fn(u - e, v, _c); fn(u, Math.min(1, v + e), _d); fn(u, Math.max(0, v - e), _e)
     const du = [_b[0] - _c[0], _b[1] - _c[1], _b[2] - _c[2]], dv = [_d[0] - _e[0], _d[1] - _e[1], _d[2] - _e[2]]
     let nx = (du[1] * dv[2] - du[2] * dv[1]) * sign, ny = (du[2] * dv[0] - du[0] * dv[2]) * sign, nz = (du[0] * dv[1] - du[1] * dv[0]) * sign
     let l = Math.hypot(nx, ny, nz)

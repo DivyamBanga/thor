@@ -17,6 +17,10 @@ const _f = new THREE.Vector3()
 const _col = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
 
+// Living flames registered by any builder, in world space: x, y, z, size per flame. world/flames.js
+// turns them into one batch of animated billboards after the modules have built.
+export const FLAMES = []
+
 class Grow {
   constructor(n, Type = Float32Array) { this.a = new Type(n); this.n = 0; this.Type = Type }
   reserve(k) {
@@ -68,6 +72,14 @@ export class GeoBuilder {
   }
 
   get matrix() { return this.stack[this.stack.length - 1] }
+
+  // A living flame whose base sits at this local point. size 1 is a ~3.6 m tall brazier fire.
+  flame(x, y, z, size = 1) {
+    _v.set(x, y, z).applyMatrix4(this.matrix)
+    const e = this.matrix.elements
+    FLAMES.push(_v.x, _v.y, _v.z, size * Math.hypot(e[4], e[5], e[6]))
+    return this
+  }
 
   // Push a transform. Accepts a Matrix4 or (x,y,z,yaw,pitch,roll,sx,sy,sz)
   push(x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = 1, sz = 1) {

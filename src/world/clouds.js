@@ -15,6 +15,13 @@ export const SEA_BOT = -78
 // Heightfield ray marcher. The including shader must define `float fieldH(vec2 p, int oct)` (height
 // in the local frame, local y is the "up" axis of the relief).
 export const RELIEF_GLSL = /* glsl */ `
+uniform int uMarchN;
+uniform int uRefineN;
+uniform int uShadowN;
+uniform int uBoltN;
+uniform int uNormN;
+// Coarse steps until the ray dips below the heightfield, then bisection, all in ONE loop with one
+// fieldH call site: D3D's compiler inlines every call site, so this keeps compile times short.
 bool reliefMarch(vec3 ro, vec3 rd, float yTop, float yBot, float maxLen, bool solid, out vec3 hp) {
   hp = ro;
   if (rd.y > -0.0004) return false;
@@ -23,30 +30,47 @@ bool reliefMarch(vec3 ro, vec3 rd, float yTop, float yBot, float maxLen, bool so
   float t0 = max(tTop, 0.0);
   float t1 = min(tBot, t0 + maxLen);
   if (t1 <= t0) return false;
-  const int N = 9;
-  float dt = (t1 - t0) / float(N);
-  vec3 p = ro + rd * t0;
-  if (p.y < fieldH(p.xz, 3)) { hp = p; return true; }
-  float tp = t0;
-  for (int i = 1; i <= N; i++) {
-    float t = t0 + dt * float(i);
-    p = ro + rd * t;
-    if (p.y < fieldH(p.xz, 3)) {
-      float a = tp, b = t;
-      for (int k = 0; k < 4; k++) {
-        float m = 0.5 * (a + b);
-        vec3 q = ro + rd * m;
-        if (q.y < fieldH(q.xz, 3)) b = m; else a = m;
+  float dt = (t1 - t0) / float(uMarchN);
+  float a = t0, b = t0, t = t0;
+  bool hit = false;
+  int left = uRefineN;
+  for (int i = 0; i <= uMarchN + uRefineN; i++) {
+    vec3 p = ro + rd * t;
+    bool below = p.y < fieldH(p.xz, 3);
+    if (!hit) {
+      if (below) {
+        if (i == 0) { hp = p; return true; }
+        hit = true;
+        b = t;
+      } else {
+        a = t;
+        if (i >= uMarchN) break;
+        t = t0 + dt * float(i + 1);
+        continue;
       }
-      hp = ro + rd * b;
-      return true;
+    } else {
+      if (below) b = t; else a = t;
+      left--;
+      if (left <= 0) break;
     }
-    tp = t;
+    t = 0.5 * (a + b);
   }
-  hp = ro + rd * t1;
-  return solid;
+  if (!hit) { hp = ro + rd * t1; return solid; }
+  hp = ro + rd * b;
+  return true;
+}
+// the height at p and at p + (eps, 0) / (0, eps), for normals (one fieldH call site)
+vec3 fieldH3(vec2 p, float eps, int oct) {
+  vec3 r = vec3(0.0);
+  for (int k = 0; k < uNormN; k++) {
+    vec2 o = k == 1 ? vec2(eps, 0.0) : (k == 2 ? vec2(0.0, eps) : vec2(0.0));
+    float v = fieldH(p + o, oct);
+    if (k == 0) r.x = v; else if (k == 1) r.y = v; else r.z = v;
+  }
+  return r;
 }
 `
+
 
 const SEA_VERT = /* glsl */ `
 varying vec3 vWp;
@@ -106,10 +130,9 @@ void main() {
   float maxLen = 2600.0;
   bool ok = reliefMarch(ro, rd, uTop, uBot, maxLen, true, hp);
   int oct = dist < 1800.0 ? 5 : (dist < 6000.0 ? 4 : 3);
-  float h = fieldH(hp.xz, oct);
   float eps = max(4.0, dist * 0.0035);
-  float hx = fieldH(hp.xz + vec2(eps, 0.0), oct);
-  float hz = fieldH(hp.xz + vec2(0.0, eps), oct);
+  vec3 H3 = fieldH3(hp.xz, eps, oct);
+  float h = H3.x, hx = H3.y, hz = H3.z;
   float calm = 1.0 - 0.75 * smoothstep(3500.0, 14000.0, dist);
   vec3 n = normalize(vec3(-(hx - h) / eps * calm, 1.0, -(hz - h) / eps * calm));
   float hFrac = clamp((hp.y - uBot) / (uTop - uBot), 0.0, 1.0);
@@ -117,9 +140,8 @@ void main() {
   // self shadowing toward the low sun
   float occ = 0.0;
   vec2 Lh = normalize(L.xz + 1e-5);
-  float steps[4] = float[4](35.0, 95.0, 220.0, 520.0);
-  for (int i = 0; i < 4; i++) {
-    float s = steps[i];
+  for (int i = 0; i < uShadowN; i++) {
+    float s = 35.0 * pow(2.45, float(i));
     float hh = fieldH(hp.xz + Lh * s, 3);
     float rise = hp.y + L.y / max(length(L.xz), 0.2) * s;
     occ = max(occ, smoothstep(-4.0, 30.0, hh - rise) * (1.0 - 0.18 * float(i)));

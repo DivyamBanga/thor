@@ -659,7 +659,8 @@ function lampPost(g, x, y, z) {
   F.cylinder(x, y, z, 0.38, 0.28, 5.2, 6, { kind: K.WOOD, color: COL.timberD })
   F.cylinder(x, y, z, 0.6, 0.5, 0.9, 6, { kind: K.STONE, color: COL.limeD })
   F.cylinder(x, y + 5.0, z, 0.9, 0.45, 0.7, 7, { kind: K.IRON, color: '#2a2a2e' }, { capTop: true })
-  F.sphere(x, y + 5.9, z, 0.62, 0.8, 0.62, 6, 5, { kind: K.PLAIN, color: '#ff9a40', glow: 2.6 })
+  F.sphere(x, y + 5.68, z, 0.62, 0.3, 0.62, 6, 4, { kind: K.PLAIN, color: '#ff9a40', glow: 2.4 })
+  F.flame(x, y + 5.7, z, 0.42)
 }
 
 // ---------------------------------------------------------------------------------------------

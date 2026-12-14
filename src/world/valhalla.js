@@ -69,8 +69,9 @@ export function brazier(B, x, y, z, s = 1, fire = true) {
   B.cylinder(0, 0, 0, 1.15, 0.8, 2.2, 8, st(C.stone2, KIND.STONE, { aoLow: 0.6 }))
   B.lathe(0, 0, [[0.6, 2.1], [1.5, 2.5], [1.55, 3.3], [1.3, 3.3], [1.2, 2.7], [0.0, 2.65]], 10, st(C.iron, KIND.IRON, NO))
   if (fire) {
-    B.cylinder(0, 2.7, 0, 1.15, 0.12, 2.4, 6, st(C.fire, KIND.PLAIN, { glow: 2.4, collide: false }), { capTop: false })
-    B.cylinder(0, 2.7, 0, 0.6, 0.0, 3.3, 5, st(C.fireHot, KIND.PLAIN, { glow: 3, collide: false }), { capTop: false })
+    // a bed of coals; the fire itself is a living flame (world/flames.js)
+    B.cylinder(0, 2.68, 0, 1.22, 0.7, 0.52, 8, st(C.fire, KIND.PLAIN, { glow: 2.2, collide: false }))
+    B.flame(0, 2.95, 0, 0.95)
   }
   B.pop()
 }

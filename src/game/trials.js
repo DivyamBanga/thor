@@ -40,7 +40,7 @@ function defineRoutes() {
   routes.push({
     id: 'thunder', name: 'The First Thunder',
     desc: "Leap from Odin's high seat and carve down through the city of towers to the Thingstead.",
-    start: { x: L.START.x, z: L.START.z, y: L.START.y, snap: 6 },
+    start: { x: H.x, z: H.z, y: L.START.y, snap: 6 },
     rings: [
       ...spiral(H.x, H.z, 105, 150, -0.3, 0.7, 10, 690, 474),
       G(-40, 95, -22), G(-8, 62, 20), G(0, 40, 48),

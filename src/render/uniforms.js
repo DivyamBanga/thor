@@ -7,6 +7,13 @@ const c = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k) // hex is sRGB,
 
 export const U = {
   uTime: { value: 0 },
+  // raymarch step counts for the cloud relief shaders: uniforms, so D3D keeps real loops instead
+  // of unrolling every heightfield call (which made those shaders take seconds to compile)
+  uMarchN: { value: 9 },
+  uRefineN: { value: 4 },
+  uShadowN: { value: 4 },
+  uNormN: { value: 3 },
+  uBoltN: { value: 5 },
   uSunDir: { value: v3(-0.8587, 0.1717, 0.483).normalize() },
   uSunColor: { value: c('#ffc27a', 3.2) },
   uZenith: { value: c('#1d2c66', 0.9) },

@@ -79,10 +79,9 @@ void main() {
   if (!reliefMarch(rl, dl, uYT, 0.0, 2200.0, false, hp)) discard;
   float dist = length(hp - rl);
   int oct = dist < 1500.0 ? 5 : 4;
-  float h = fieldH(hp.xz, oct);
   float eps = max(3.0, dist * 0.004);
-  float hx = fieldH(hp.xz + vec2(eps, 0.0), oct);
-  float hz = fieldH(hp.xz + vec2(0.0, eps), oct);
+  vec3 H3 = fieldH3(hp.xz, eps, oct);
+  float h = H3.x, hx = H3.y, hz = H3.z;
   vec3 nl = normalize(vec3(-(hx - h) / eps, 1.0, -(hz - h) / eps));
   vec3 L = normalize(uSunDir);
   vec3 Ll = vec3(L.x, uSgn * L.y, L.z);
@@ -94,9 +93,8 @@ void main() {
   float occ = 0.0;
   vec2 Lh = normalize(Ll.xz + 1e-5);
   float slope = Ll.y / max(length(Ll.xz), 0.2);
-  float steps[4] = float[4](25.0, 70.0, 160.0, 340.0);
-  for (int i = 0; i < 4; i++) {
-    float s = steps[i];
+  for (int i = 0; i < uShadowN; i++) {
+    float s = 25.0 * pow(2.45, float(i));
     float hh = fieldH(hp.xz + Lh * s, 3);
     occ = max(occ, smoothstep(-3.0, 26.0, hh - (hp.y + slope * s)) * (1.0 - 0.15 * float(i)));
   }
@@ -113,7 +111,7 @@ void main() {
 
   // internal lightning: flashes at random places inside the lens, plus branching veins in the core
   float glow = 0.0, veinPulse = 0.0;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < uBoltN - 2; i++) {
     vec3 fi = flashInfo(uTime, float(i) + 11.0);
     vec2 fp = uC.xz + (vec2(fi.y, fi.z) - 0.5) * uR * 1.5;
     float dd = length(hp.xz - fp);
@@ -187,10 +185,9 @@ void main() {
   if (!reliefMarch(rl, dl, yTop, yBot, 9000.0, false, hp)) discard;
   float dist = length(hp - rl);
   int oct = dist < 1200.0 ? 5 : 4;
-  float h = fieldH(hp.xz, oct);
   float eps = max(14.0, dist * 0.008);
-  float hx = fieldH(hp.xz + vec2(eps, 0.0), oct);
-  float hz = fieldH(hp.xz + vec2(0.0, eps), oct);
+  vec3 H3 = fieldH3(hp.xz, eps, oct);
+  float h = H3.x, hx = H3.y, hz = H3.z;
   float a0 = h < -1e4 ? 0.0 : 1.0;
   vec3 nl = normalize(vec3(-(hx - h) / eps, 1.0, -(hz - h) / eps));
   vec3 nw = vec3(nl.x, nl.z, nl.y);
@@ -204,9 +201,8 @@ void main() {
   float occ = 0.0;
   vec2 Lh = normalize(Ll.xz + 1e-5);
   float slope = Ll.y / max(length(Ll.xz), 0.2);
-  float steps[4] = float[4](80.0, 220.0, 520.0, 1100.0);
-  for (int i = 0; i < 4; i++) {
-    float s = steps[i];
+  for (int i = 0; i < uShadowN; i++) {
+    float s = 80.0 * pow(2.4, float(i));
     float hh = fieldH(hp.xz + Lh * s, 3);
     occ = max(occ, smoothstep(-10.0, 90.0, hh - (hp.y + slope * s)) * (1.0 - 0.12 * float(i)));
   }
@@ -222,7 +218,7 @@ void main() {
   // internal lightning
   vec3 bolt = vec3(0.62, 0.76, 1.0);
   float glow = 0.0, haze = 0.0;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < uBoltN; i++) {
     vec3 fi = flashInfo(uTime * 0.9, float(i) * 3.0 + 31.0);
     vec2 fp = vec2((fi.y - 0.5) * uWidth * 0.62, 380.0 + fi.z * 1100.0);
     vec2 dd = hp.xz - fp;

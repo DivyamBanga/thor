@@ -56,7 +56,7 @@ export async function createGame({ R, renderer, scene, camera, post, lights, env
   const physics = createPhysics({ collision: ctx.collision, anchors: ctx.anchors, input, getAim: () => rig.aim })
   api.teleport(new THREE.Vector3(START.x, START.y, START.z), START.yaw)
   rig.yaw = START.yaw
-  rig.pitch = -0.18
+  rig.pitch = -0.26 // over the prow's tip, down onto the city
   player.lookYaw = rig.yaw
   player.lookPitch = rig.pitch
   rig.snap()

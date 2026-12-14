@@ -637,8 +637,8 @@ async function buildHiminbjorg(ctx) {
   const brazier = (x, y, z, s = 1, glow = 3) => {
     b.cylinder(x, y, z, 0.5 * s, 0.4 * s, 2.2 * s, 6, { color: '#2e2a28', kind: KIND.IRON, collide: false })
     b.cylinder(x, y + 2.2 * s, z, 1.2 * s, 2.0 * s, 1.0 * s, 8, { color: '#3a3532', kind: KIND.IRON, collide: false })
-    b.cylinder(x, y + 3.1 * s, z, 1.7 * s, 0, 3.4 * s, 7, { color: lin('#ff9a3a'), glow, collide: false })
-    b.cylinder(x, y + 3.1 * s, z, 0.9 * s, 0, 4.8 * s, 6, { color: lin('#fff0b0'), glow: glow + 1, collide: false })
+    b.cylinder(x, y + 2.95 * s, z, 1.85 * s, 1.1 * s, 0.4 * s, 8, { color: lin('#ff9a3a'), glow, collide: false })
+    b.flame(x, y + 3.2 * s, z, 1.35 * s)
   }
   const beaconPos = [bx + 10, platY, bz - 10]
   brazier(beaconPos[0], beaconPos[1], beaconPos[2], 1.4)

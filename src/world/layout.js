@@ -278,7 +278,15 @@ export const THOR_STORM = { x: LANDMARKS.bilskirnir.x, z: LANDMARKS.bilskirnir.z
 export const BOUNDS = { radius: 4600, ceiling: 2300, floor: -120 }
 
 // Player start: the high seat atop Hliðskjálf
-export const START = { x: LANDMARKS.hlidskjalf.x, y: LANDMARKS.hlidskjalf.pad + LANDMARKS.hlidskjalf.height + 2, z: LANDMARKS.hlidskjalf.z, yaw: -0.45 }
+// spawn: the tip of the prow that juts from Hliðskjálf's crown, looking out over the city
+const PROW = Math.PI / 4 // over the city's heart, Bifröst's arc on the right
+export const START = {
+  x: LANDMARKS.hlidskjalf.x + Math.cos(PROW) * 15.5,
+  y: LANDMARKS.hlidskjalf.pad + LANDMARKS.hlidskjalf.height + 2,
+  z: LANDMARKS.hlidskjalf.z + Math.sin(PROW) * 15.5,
+  yaw: Math.atan2(-Math.cos(PROW), -Math.sin(PROW)),
+  prow: PROW,
+}
 
 // Named camera views for screenshots and the title screen: [eye xyz, target xyz]
 export const VIEWS = {

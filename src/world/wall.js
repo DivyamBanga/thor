@@ -224,7 +224,8 @@ export async function build(ctx) {
       const bx = X[i] - OX[i] * 4.5, bz = Z[i] - OZ[i] * 4.5, by = T[i]
       F.cylinder(bx, by, bz, 0.5, 0.35, 2.4, 6, { kind: K.IRON, color: '#2a2a2e' })
       F.cylinder(bx, by + 2.3, bz, 1.1, 0.6, 0.8, 8, { kind: K.IRON, color: '#2a2a2e' }, { capTop: true })
-      F.sphere(bx, by + 3.2, bz, 0.8, 1.0, 0.8, 6, 5, { kind: K.PLAIN, color: '#ff9a40', glow: 2.6 })
+      F.sphere(bx, by + 3.05, bz, 0.8, 0.35, 0.8, 6, 4, { kind: K.PLAIN, color: '#ff9a40', glow: 2.4 })
+      F.flame(bx, by + 3.1, bz, 0.55)
     }
     if (accBan >= 76) {
       accBan = 0
@@ -281,7 +282,8 @@ export async function build(ctx) {
   const brazier = (x, y, z, s = 1) => {
     F.cylinder(x, y, z, 0.7 * s, 0.5 * s, 2.0 * s, 8, { kind: K.IRON, color: '#2a2a2e' })
     F.lathe(x, z, [[0.5 * s, y + 2 * s], [1.9 * s, y + 3.4 * s], [2.2 * s, y + 4.1 * s], [1.6 * s, y + 3.9 * s], [0, y + 3.2 * s]], 10, { kind: K.IRON, color: '#2a2a2e' })
-    F.sphere(x, y + 4.6 * s, z, 1.5 * s, 1.9 * s, 1.5 * s, 8, 6, { kind: K.PLAIN, color: '#ff8d36', glow: 3.0 })
+    F.sphere(x, y + 3.75 * s, z, 1.6 * s, 0.5 * s, 1.6 * s, 8, 4, { kind: K.PLAIN, color: '#ff8d36', glow: 2.6 })
+    F.flame(x, y + 3.85 * s, z, 1.05 * s)
   }
   const tierRoof = (x, y0, z, rr, st, hmul = 1) => {
     const h1 = rr * 0.45 * hmul + 2.5, rTop = rr * 0.42

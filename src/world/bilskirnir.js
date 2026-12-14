@@ -291,8 +291,8 @@ export async function build(ctx) {
     b.cylinder(x, y0, z, 1.9 * big, 1.4 * big, h, 10, sty(COL.sand, KIND.STONE, { aoLow: 0.5 }), { capBottom: true })
     b.cylinder(x, y0 + h, z, 2.6 * big, 2.6 * big, 0.5, 12, sty(COL.bronze, KIND.IRON, { collide: false }))
     b.lathe(x, z, [[0.8 * big, y0 + h], [2.4 * big, y0 + h + 0.8 * big], [3.1 * big, y0 + h + 2.2 * big], [2.9 * big, y0 + h + 2.5 * big]], 12, sty(COL.bronze, KIND.IRON, { collide: false, rough: 0.45 }))
-    b.cylinder(x, y0 + h + 1.8 * big, z, 2.6 * big, 0.2 * big, 3.6 * big, 8, sty(COL.fire, KIND.PLAIN, { glow: 2.6, collide: false }))
-    b.sphere(x, y0 + h + 3.2 * big, z, 1.2 * big, 1.9 * big, 1.2 * big, 8, 6, sty('#ffd27a', KIND.PLAIN, { glow: 3.2, collide: false }))
+    b.cylinder(x, y0 + h + 1.55 * big, z, 2.8 * big, 1.7 * big, 0.75 * big, 10, sty(COL.fire, KIND.PLAIN, { glow: 2.4, collide: false }))
+    b.flame(x, y0 + h + 2.0 * big, z, 1.5 * big)
     aCyl(x, y0, z, 1.9 * big, h + 1.5 * big)
   }
 

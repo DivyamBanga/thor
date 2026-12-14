@@ -1,7 +1,8 @@
 // World assembly. Each module in MODULES exports `async build(ctx)` and only touches the scene
 // through ctx, so modules can be developed (and filtered with ?only=) independently.
 import * as THREE from 'three'
-import { GeoBuilder } from './builder.js'
+import { GeoBuilder, FLAMES } from './builder.js'
+import { buildFlames } from './flames.js'
 import { CollisionWorld } from './collision.js'
 import { Anchors } from './anchors.js'
 import * as layout from './layout.js'
@@ -131,6 +132,7 @@ export async function buildWorld(ctx, onProgress = () => {}) {
   const list = MODULES.filter(([name]) => !filter || filter.has(name))
   const times = {}
   ctx.batching = true
+  FLAMES.length = 0
   for (let i = 0; i < list.length; i++) {
     const [name, load] = list[i]
     onProgress(i / list.length, name)
@@ -147,6 +149,7 @@ export async function buildWorld(ctx, onProgress = () => {}) {
   onProgress(0.95, 'batching')
   await ctx.yield()
   let t1 = performance.now()
+  buildFlames(ctx)
   ctx.flushBatches()
   times.batch = Math.round(performance.now() - t1)
   onProgress(0.97, 'collision')
