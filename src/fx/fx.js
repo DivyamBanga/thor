@@ -364,8 +364,8 @@ export function createFX({ ctx, thor, post, camera }) {
     ribs.push({ slot, life, w0, inten, jitter, maxLen, buf: new Float32Array(NR * 4), n: 0, last: -10, act: false })
   }
   mkRib(RIB0, 0.55, 0.2, 2.3, 0, 9) // hammer
-  mkRib(RIB0 + 1, 0.5, 0.05, 1.6, 0, 7) // left hand (wingtip)
-  mkRib(RIB0 + 2, 0.5, 0.05, 1.6, 0, 7) // right hand (wingtip)
+  mkRib(RIB0 + 1, 0.5, 0.05, 1.3, 0, 4) // left hand (wingtip): short, or it runs back into the camera
+  mkRib(RIB0 + 2, 0.5, 0.05, 1.3, 0, 4) // right hand (wingtip)
   function ribPush(r, x, y, z, on) {
     const b = r.buf
     if (on) {

@@ -1,11 +1,11 @@
-// Dev harness for the Thor character: ?test=thor  [&pose=<mode>] [&cam=0..4] [&storm=0..100] [&dist=5] [&ts=0.1 slow motion] [&x=&z= spot]
+// Dev harness for the Thor character: ?test=thor  [&pose=<mode>] [&cam=0..4] [&dist=5] [&ts=0.1 slow motion] [&x=&z= spot]
 // Cycles through every gameplay mode (3 s each) by writing the player state and emitting events.
 import { createThor } from '../player/thor.js'
 import { player } from '../player/state.js'
 import { groundHeight } from '../world/layout.js'
 import { events } from '../core/events.js'
 
-const MODES = ['idle', 'walk', 'run', 'sprint', 'jump', 'cast', 'swing', 'release', 'hover', 'fly', 'boost', 'glide', 'dive', 'zip', 'slam', 'catch']
+const MODES = ['idle', 'walk', 'run', 'sprint', 'jump', 'cast', 'swing', 'release', 'glide', 'flare', 'stall', 'tumble', 'catch']
 const DUR = 3
 const PI_ = Math.PI
 
@@ -14,7 +14,6 @@ export async function setup({ THREE, scene, camera, ctx }) {
   const poseParam = params.get('pose')
   const camParam = params.get('cam')
   const dist = parseFloat(params.get('dist') || '5')
-  const stormParam = parseFloat(params.get('storm') || '100')
   const tyParam = parseFloat(params.get('ty') || '0.05')
   const dyParam = params.get('dy')
   const ts = parseFloat(params.get('ts') || '1') // time scale for catching fast moments in stills
@@ -35,10 +34,10 @@ export async function setup({ THREE, scene, camera, ctx }) {
   const rel0 = { p: new THREE.Vector3(), v: new THREE.Vector3() }
 
   function resetFlags() {
-    player.anchor = null; player.casting = 0; player.hammerOut = false; player.flying = false; player.boosting = false
-    player.diving = false; player.gliding = false; player.zipTarget = null; player.slamCharge = 0; player.landImpact = 0
+    player.anchor = null; player.casting = 0; player.hammerOut = false
+    player.gliding = false; player.glideBlend = 0; player.stall = 0; player.tumbleSpin = 0; player.landImpact = 0
     player.grounded = true; player.mode = 'ground'; player.swingPhase = 0; player.bank = 0; player.altitude = 0
-    player.move.set(0, 0)
+    player.move.set(0, 0); player.wind.set(0, 0, 0)
   }
 
   function setKin(x, y, z, vx, vy, vz, facing) {
@@ -153,43 +152,32 @@ export async function setup({ THREE, scene, camera, ctx }) {
         if (player.hammerOut) hammerPos.copy(anchor)
       }
     },
-    hover(t) {
-      const y = G0 + 14 + Math.sin(t * 1.3) * 0.4
-      setKin(X0, y, Z0, Math.sin(t * 0.9) * 0.6, 0, Math.cos(t * 0.7) * 0.5, 0.4)
-      player.flying = true; player.mode = 'fly'; player.grounded = false; player.altitude = 14
+    // gliding on a circle, losing height slowly
+    glide(t) {
+      circle(t, 32, 60, G0 + 40 - (t % 3) * 4, -4)
+      player.gliding = true; player.glideBlend = 1; player.mode = 'glide'; player.grounded = false; player.altitude = 30
+      player.bank = 0.4
     },
-    fly(t) { circle(t, 24, 45, G0 + 28, Math.sin(t * 0.8) * 3); player.flying = true; player.mode = 'fly'; player.grounded = false; player.altitude = 28 },
-    boost(t) { circle(t, 48, 90, G0 + 28); player.flying = true; player.boosting = true; player.mode = 'fly'; player.grounded = false; player.altitude = 28 },
-    glide(t) { circle(t, 22, 50, G0 + 40 - (t % 3) * 8, -8); player.gliding = true; player.mode = 'glide'; player.grounded = false; player.altitude = 30 },
-    dive(t) {
-      const p = t % 3
-      if (p < 1.8) {
-        const y = Math.max(G0 + 0.5, G0 + 80 - 42 * p - 8 * p * p)
-        setKin(X0, y, Z0 + 12 * p, 0, -42 - 16 * p, 12, Math.PI)
-        player.diving = true; player.mode = 'dive'; player.grounded = false; player.altitude = y - G0
-        player.slamCharge = Math.min(1, p / 1.5)
-        player.hammerOut = false
-      } else {
-        setKin(X0, G0, Z0 + 12 * 1.8, 0, 0, 0, Math.PI)
-        player.mode = 'slam'; player.modeTime = p - 1.8; player.altitude = 0
-        player.landImpact = Math.max(0, 1 - (p - 1.8) * 1.5)
-      }
+    // holding back (S): the nose pitches up and the arms sweep forward
+    flare(t) {
+      circle(t, 24, 50, G0 + 40 - (t % 3) * 2, -2)
+      player.gliding = true; player.glideBlend = 1; player.mode = 'glide'; player.grounded = false; player.altitude = 30
+      player.move.set(0, -1)
     },
-    zip(t) {
-      const p = t % 1.2
-      const dir = new THREE.Vector3(0, 0.25, -1).normalize()
-      setKin(X0 + 0, G0 + 20 + p * 30 * 0.25, Z0 - p * 30, 0, 7.5, -30, 0)
-      player.zipTarget = player.zipTarget || new THREE.Vector3()
-      player.zipTarget.set(X0, G0 + 24, Z0 - 40)
-      player.hammerOut = true; hammerPos.copy(player.zipTarget)
-      player.mode = 'zip'; player.grounded = false; player.altitude = 20
-      void dir
+    // too slow to glide: the nose drops
+    stall(t) {
+      circle(t, 9, 30, G0 + 40 - (t % 3) * 6, -8)
+      player.gliding = true; player.glideBlend = 1; player.mode = 'glide'; player.grounded = false; player.altitude = 30
+      player.stall = 0.3 + 0.7 * Math.min(1, (t % 3) / 2)
     },
-    slam(t) {
-      setKin(X0, G0, Z0, 0, 0, 0, 0)
-      player.mode = 'slam'; player.modeTime = Math.min(0.42, (t % 2) * 0.5)
-      player.landImpact = 0.4
-      player.hammerOut = false
+    // crash: slide forward, rolling about the horizontal axis across the heading
+    tumble(t) {
+      const p = t % 3, sp = Math.max(0, 22 - 9 * p)
+      setKin(X0, G0 + 0.3, Z0 - p * (22 - 4.5 * p), 0, 0, -sp, 0)
+      player.mode = 'tumble'; player.grounded = true; player.altitude = 0
+      player.tumbleAxis.set(1, 0, 0)
+      player.tumbleSpin = -(sp / 3.2) * 0.5 * p * 2 - p * 2
+      if (p > 2.4) player.tumbleSpin = -Math.round(player.tumbleSpin / (2 * PI_)) * 2 * PI_
     },
   }
   let lastSwingP = 0
@@ -219,11 +207,9 @@ export async function setup({ THREE, scene, camera, ctx }) {
       window.__thorSim = time
       const idx = poseParam ? Math.max(0, MODES.indexOf(poseParam)) : Math.floor(Math.max(0, time) / DUR) % MODES.length
       const name = MODES[idx]
-      if (name !== lastMode) { lastMode = name; modeT0 = time; resetFlags(); player.hammerOut = false; released = false; player.storm = stormParam }
+      if (name !== lastMode) { lastMode = name; modeT0 = time; resetFlags(); player.hammerOut = false; released = false }
       const t = tFix != null ? tFix : poseParam ? time : time - modeT0
-      player.storm = stormParam
       window.__thorT = time
-      player.stormMax = 100
       player.modeTime = t
       if (typeof scripts[name] !== "function") { console.error("thor-test: bad mode", name, idx, time); return }
       scripts[name](t)

@@ -1,5 +1,5 @@
 // UI harness (&test=ui). Mocks player + game state and runs the real UI on top of the live world.
-//   &screen=title|play|playfull|playlow|playlocked|trial|countdown|results|pause|settings|trials|journal|controls|credits|map|touch
+//   &screen=title|play|trial|countdown|results|pause|settings|trials|controls|credits|touch
 //         freezes that screen for screenshots. Without it the harness is interactive (actions work)
 //   &cycle   auto-cycles through every screen every 5 s
 import { createUI } from '../ui/ui.js'
@@ -7,14 +7,7 @@ import { player } from '../player/state.js'
 import { game } from '../game/state.js'
 import { VIEWS } from '../world/layout.js'
 
-const VERSES = [
-  ['The Song of Anvils', 'Under the cloud-sea the forge-fires sing,\niron remembers the first lightning\'s ring.'],
-  ['The Road Above', 'Nine worlds hang from one green tree;\nthe road between them is made of nerve.'],
-  ['The Raven\'s Counsel', 'Two black wings and a patient eye\nread the wind before the sky.'],
-  ['The Hall of Rain', 'Thunder keeps a quiet house\nwhere every storm is welcome home.'],
-]
-const SAGA = [['Perfect Release', 1200, 3], ['Skimmer', 450, 2], ['Slam Chain', 900, 4], ['Zip Cascade', 600, 5], ['Eagle Dive', 300, 2]]
-const CYCLE = ['title', 'play', 'trial', 'countdown', 'results', 'pause', 'settings', 'trials', 'journal', 'controls', 'credits', 'map', 'touch']
+const CYCLE = ['title', 'play', 'trial', 'countdown', 'results', 'pause', 'settings', 'trials', 'controls', 'credits', 'touch']
 
 export async function setup({ THREE, camera, input, renderer, ctx, R, events, store }) {
   const params = new URLSearchParams(location.search)
@@ -24,23 +17,16 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
 
   // ---- game mock ---------------------------------------------------------------------------
   game.hudVisible = true
-  game.collect = { apples: 11, applesTotal: 30, runes: 4, runesTotal: 12, beacons: 2, beaconsTotal: 9 }
-  game.saga = { score: 18450, combo: 3, multiplier: 3, chain: 3, last: 'Perfect Release', best: 42310 }
+  game.collect = { apples: 11, applesTotal: 30 }
   game.trials = [
-    { id: 'gjallar', name: 'Gjallar Run', desc: 'Thread twelve rune rings along the Ring Road.', best: 48.42, medal: 'gold', unlocked: true },
-    { id: 'storm', name: 'Storm Ring Rush', desc: 'Race the thunderhead across the western plain.', best: 71.08, medal: 'silver', unlocked: true },
-    { id: 'bifrost', name: 'Bifröst Dash', desc: 'Burn along the rainbow bridge without touching it.', best: 96.5, medal: 'bronze', unlocked: true },
-    { id: 'valkyrie', name: 'Valkyrie Circuit', desc: 'A lap around the spires of Valhalla.', best: 0, medal: null, unlocked: true },
-    { id: 'jotun', name: 'Jötunn Gauntlet', desc: 'Through the giant mason\'s unfinished wall.', best: 0, medal: null, unlocked: false },
+    { id: 'thunder', name: 'The First Thunder', desc: "Leap from Odin's high seat and carve down through the city of towers to the Thingstead.", best: 48.42, medal: 'gold', unlocked: true },
+    { id: 'storm', name: 'Eye of the Storm', desc: "Glide into the storm over Thor's hall, ride its rising air up through the rings, then dive back.", best: 71.08, medal: 'silver', unlocked: true },
+    { id: 'bifrost', name: 'Bifröst Run', desc: 'Down the burning bridge to the gate of Himinbjörg: skim the road through the arches.', best: 0, medal: null, unlocked: true },
   ]
-  game.markers = [
-    { id: 'm1', type: 'trial', x: 60, y: 340, z: -360, label: 'Valkyrie Circuit', active: true },
-    { id: 'm2', type: 'apple', x: 200, y: 400, z: -420, label: 'Golden apple', active: true },
-    { id: 'm3', type: 'beacon', x: 0, y: 520, z: -700, label: 'Beacon', active: true },
-    { id: 'm4', type: 'rune', x: 420, y: 330, z: -60, label: 'Runestone', active: true },
-    { id: 'm5', type: 'trial', x: -430, y: 330, z: -270, label: 'Locked', active: false },
-  ]
-  game.objective = { text: 'Light the beacon above Bilskirnir', x: 430, y: 520, z: 210 }
+  // the HUD points at the next trial ring (only during a trial); repositioned ahead of the camera each frame
+  const ringMarker = { id: 'ring', type: 'ring', x: 0, y: 0, z: 0, label: 'Next ring', active: true }
+  game.markers = [ringMarker]
+  game.objective = null
   game.settings.reduceMotion = false
 
   const setScreen = (s) => { game.screen = s }
@@ -58,7 +44,7 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
   let trialClock = 0
   function startTrial(id) {
     const t = game.trials.find((x) => x.id === id) || game.trials[0]
-    game.trial = { id: t.id, name: t.name, state: 'countdown', countdown: 3, time: 0, index: 0, total: 12, splits: [], best: t.best || 0, medal: null, medals: { gold: 55, silver: 70, bestSplits: undefined, bronze: 90 } }
+    game.trial = { id: t.id, name: t.name, state: 'countdown', countdown: 3, time: 0, index: 0, total: 12, splits: [], best: t.best || 0, medal: null, medals: { gold: 55, silver: 70, bronze: 90 } }
     trialClock = 0
     events.emit('trialStart', { id: t.id, name: t.name })
   }
@@ -84,35 +70,28 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
   }
 
   // ---- UI ----------------------------------------------------------------------------------
-  store.set('runes', VERSES.map(([title, verse]) => ({ id: title, title, verse })))
   const ui = createUI({ input, ctx, camera, renderer, R })
 
   // ---- initial state per frozen screen -----------------------------------------------------
   function enter(name) {
     game.trial = null
     ui.state.sub = null
-    player.stormLocked = false
     player.frozen = false
     input.device = 'kbm'
     events.emit('device', 'kbm')
-    mockStorm = null
     switch (name) {
       case 'title': setScreen('title'); player.frozen = true; break
       case 'pause': setScreen('pause'); break
-      case 'settings': case 'journal': case 'map': setScreen(name); break
+      case 'settings': setScreen(name); break
       case 'trials': case 'controls': setScreen('pause'); ui.state.sub = name; break
       case 'credits': setScreen('title'); ui.state.sub = 'credits'; break
-      case 'playfull': setScreen('play'); mockStorm = 100; break
-      case 'playlow': setScreen('play'); mockStorm = 13; break
-      case 'playlocked': setScreen('play'); mockStorm = 6; player.stormLocked = true; break
       case 'trial': setScreen('play'); startTrial('storm'); trialClock = 0; game.trial.state = 'running'; game.trial.time = 23.41; game.trial.splits = [1, 2, 3, 4, 5, 6]; game.trial.index = 6; break
       case 'countdown': setScreen('play'); startTrial('storm'); game.trial.countdown = 2.3; break
-      case 'results': setScreen('play'); startTrial('gjallar'); Object.assign(game.trial, { state: 'finished', time: 47.19, medal: 'gold', best: 47.19 }); events.emit('trialFinish', { id: 'gjallar', name: 'Gjallar Run', time: 47.19, medal: 'gold', best: 47.19, newBest: true }); break
+      case 'results': setScreen('play'); startTrial('thunder'); Object.assign(game.trial, { state: 'finished', time: 47.19, medal: 'gold', best: 47.19 }); setScreen('results'); events.emit('trialFinish', { id: 'thunder', name: 'The First Thunder', time: 47.19, medal: 'gold', best: 47.19, newBest: true }); break
       case 'touch': setScreen('play'); input.device = 'touch'; events.emit('device', 'touch'); break
       default: setScreen('play')
     }
   }
-  let mockStorm = null
   enter(frozen || 'title')
   if (!frozen) setScreen('title')
 
@@ -126,12 +105,10 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
   const va = new THREE.Vector3(...VIEWS.valhallaAir[0]), vb = new THREE.Vector3(...VIEWS.valhallaAir[1])
   const ta = new THREE.Vector3(...VIEWS.title[0]), tb = new THREE.Vector3(...VIEWS.title[1])
   player.preview = new THREE.Vector3()
-  player.boltTarget = new THREE.Vector3()
   let T = 0
   let cycleT = 0, cycleI = 0
-  let sagaT = 1, toastT = 2, nextToast = 0
+  let toastT = 2, nextToast = 0
   let fired = false
-  const stormT = { v: 100 }
 
   function update(dt, time) {
     T += dt
@@ -168,44 +145,26 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
     player.mode = Math.sin(freezeT * 0.35) > 0 ? 'swing' : 'air'
     player.grounded = false
     player.altitude = 180
-    player.flying = false
-    // reticles: a point ahead and slightly right / left
+    player.gliding = player.mode === 'air' && Math.sin(freezeT * 0.35) < -0.5
+    if (player.gliding) player.mode = 'glide'
+    // reticle: a point ahead and slightly right
     player.preview.copy(eye).addScaledVector(fwd, 70); player.preview.x += 9; player.preview.y += 14
-    player.boltTarget.copy(eye).addScaledVector(fwd, 95); player.boltTarget.x -= 22; player.boltTarget.y -= 12
-    // storm
-    if (mockStorm != null) player.storm = mockStorm
-    else if (frozen) player.storm = 64
-    else {
-      stormT.v += (Math.sin(time * 0.9) > 0.1 ? -dt * 9 : dt * 16)
-      stormT.v = Math.max(0, Math.min(100, stormT.v))
-      if (stormT.v <= 0.5) player.stormLocked = true
-      if (stormT.v > 18) player.stormLocked = false
-      player.storm = stormT.v
-    }
+    // next trial ring marker: ahead and a little left (on screen)
+    ringMarker.x = eye.x + fwd.x * 120 - 20; ringMarker.y = eye.y + fwd.y * 120 + 6; ringMarker.z = eye.z + fwd.z * 120
 
     // events
     if (frozen) {
       if (!fired && T > 0.3) {
         fired = true
-        events.emit('saga', { name: 'Perfect Release', points: 1200, combo: 3, multiplier: 3 })
         events.emit('toast', { title: 'Golden Apple', text: '12 of 30 gathered', kind: 'apple' })
-        events.emit('rune', { id: 'extra', count: 5, total: 12, title: 'Runestone found', verse: 'Where the thunder sleeps, the roots remember.' })
       }
-      if (T > 1.0 && !frozenSaga) { frozenSaga = true; events.emit('saga', { name: 'Skimmer', points: 450, combo: 4, multiplier: 4 }) }
     } else {
-      sagaT -= dt; toastT -= dt
-      if (sagaT < 0 && game.screen === 'play') {
-        sagaT = 1.6
-        const s = SAGA[Math.floor(Math.random() * SAGA.length)]
-        game.saga.score += s[1]; game.saga.multiplier = s[2]; game.saga.combo = s[2]
-        events.emit('saga', { name: s[0], points: s[1], combo: s[2], multiplier: s[2] })
-      }
+      toastT -= dt
       if (toastT < 0 && game.screen === 'play') {
         toastT = 5
-        const k = nextToast++ % 3
+        const k = nextToast++ % 2
         if (k === 0) events.emit('apple', { id: 'a' + nextToast, count: 12, total: 30 })
-        else if (k === 1) events.emit('beacon', { id: 'b1', count: 3, total: 9 })
-        else events.emit('toast', { title: 'Perfect Release', text: 'Storm restored by 14', kind: 'good' })
+        else events.emit('toast', { title: 'Perfect Release', text: 'Well swung, thunder-bearer', kind: 'good' })
       }
     }
     if (!frozen) runTrial(dt)
@@ -217,7 +176,6 @@ export async function setup({ THREE, camera, input, renderer, ctx, R, events, st
     const c1 = performance.now() - t0
     if (++costN > 120) { cost += c1; window.__uiCostMs = cost / (costN - 120); window.__uiCostMax = Math.max(window.__uiCostMax || 0, c1) }
   }
-  let frozenSaga = false
   let cost = 0, costN = 0
   return { update, ui }
 }

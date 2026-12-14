@@ -39,22 +39,27 @@ function defineRoutes() {
 
   // 1. The First Thunder: off Odin's high seat and down in a spiral through the towers to the Thingstead
   routes.push({
-    id: 'thunder', name: 'The First Thunder', speed: { gold: 40, silver: 31, bronze: 22 },
+    id: 'thunder', name: 'The First Thunder', speed: { gold: 35, silver: 29, bronze: 22 },
     desc: "Leap from Odin's high seat and carve down through the city of towers to the Thingstead.",
     start: { x: H.x, z: H.z, y: L.START.y, snap: 6 },
     rings: funnel(0, 40, H.x, H.z, 75, 85, 8, -1, 705, 390),
   })
 
-  // 2. Eye of the Storm: ride the rising air over Thor's hall in a widening climb, then dive for home
+  // 2. Eye of the Storm: take off from the pad of Thor's hall and circle in its rising air, up through
+  // the rings stacked over the start, then dive for the Thingstead
   {
-    const S = L.THOR_STORM
-    const rings = funnel(S.x, S.z, 268, 140, 120, 78, 12, 1, 336, 740)
+    const sx = 330, sz = 165
+    const rings = []
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.3
+      rings.push([sx + Math.cos(a) * 10, 365 + k * 60, sz + Math.sin(a) * 10])
+    }
     const e = rings[rings.length - 1]
     for (let k = 1; k <= 4; k++) rings.push([e[0] + (5 - e[0]) * (k / 4), e[1] + (372 - e[1]) * [0.15, 0.45, 0.75, 1][k - 1], e[2] + (44 - e[2]) * (k / 4)])
     routes.push({
-      id: 'storm', name: 'Eye of the Storm', speed: { gold: 30, silver: 23, bronze: 16 },
-      desc: "Glide into the storm over Thor's hall, ride its rising air up through the rings, then dive back to the Thingstead.",
-      start: { x: 268, z: 140, y: 322, snap: 12 },
+      id: 'storm', name: 'Eye of the Storm', speed: { gold: 32, silver: 26, bronze: 20 },
+      desc: "Circle up the rising air over Thor's hall through the rings stacked above it, then dive back to the Thingstead.",
+      start: { x: sx, z: sz, y: 317, snap: 12 },
       rings,
     })
   }
@@ -77,11 +82,11 @@ function defineRoutes() {
       curve.getPointAt(u, p); curve.getPointAt(Math.min(1, u + 0.01), q)
       const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1
       const lat = i === n - 1 ? 0 : (i % 2 ? -10 : 10)
-      rings.push({ pos: [p.x + (-dz / l) * lat, p.y + 11, p.z + (dx / l) * lat], push: 0 })
+      rings.push({ pos: [p.x + (-dz / l) * lat, p.y + 7, p.z + (dx / l) * lat], push: 0 })
     }
     curve.getPointAt(s0 / len, p)
     routes.push({
-      id: 'bifrost', name: 'Bifröst Run', speed: { gold: 26, silver: 21, bronze: 15 },
+      id: 'bifrost', name: 'Bifröst Run', speed: { gold: 18, silver: 14.5, bronze: 11.5 },
       desc: 'Down the burning bridge to the gate of Himinbjörg: skim the road through the arches.',
       start: { x: p.x, z: p.z, y: p.y, snap: 10 },
       rings,

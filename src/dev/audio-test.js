@@ -11,13 +11,13 @@ const SR = 44100
 const db = (x) => (x > 1e-9 ? 20 * Math.log10(x) : -180)
 
 // target MIX peak (dBFS at default volumes, through the whole bus chain) per sound; default -6
-const TARGET = { cast: -9, attach: -7, release: -8, boostStart: -6, glideStart: -16, diveStart: -11, slam: -3, zip: -8, bolt: -5, thunder: -10, footstep: -18, land: -10, jump: -17, ring: -8, tick: -14, trialStart: -9, apple: -9, rune: -9, beacon: -7, stormEmpty: -8, stormRestored: -8, stormFull: -16, flyStart: -12, nearMiss: -20, saga: -20, respawn: -14, catch: -15, uiClick: -16, uiHover: -26 }
+const TARGET = { cast: -9, attach: -7, release: -8, glideStart: -16, crash: -3, thunder: -10, footstep: -18, land: -10, jump: -17, jumpGrip: -17, bonk: -8, ring: -8, tick: -14, trialStart: -9, apple: -9, updraft: -14, castFail: -16, respawn: -14, catch: -15, uiClick: -16, uiHover: -26 }
 
 // representative options for each sound when rendered offline
 const OPTS = {
-  cast: { speed: 60 }, attach: { speed: 70 }, release: { speed: 90, quality: 1 }, land: { speed: 50, hard: true }, slam: { power: 1 },
-  footstep: { speed: 10 }, ring: { index: 2, total: 10 }, trialFinish: { medal: 'gold' }, diveStart: { speed: 80 }, thunder: { dist: 0.3, power: 1 },
-  nearMiss: { speed: 70 }, saga: { combo: 3 }, catch: { power: 0.8 },
+  cast: { speed: 60 }, attach: { speed: 70 }, release: { speed: 90, quality: 1 }, land: { speed: 50, hard: true }, crash: { power: 1 }, bonk: { speed: 40 },
+  footstep: { speed: 10 }, ring: { index: 2, total: 10 }, trialFinish: { medal: 'gold' }, thunder: { dist: 0.3, power: 1 },
+  catch: { power: 0.8 },
 }
 
 function measure(buf, from = 0, to = buf.length) {
@@ -62,15 +62,15 @@ async function renderSfx(name) {
 async function renderLayers() {
   const states = {
     rest: { speed: 0, alt: 0 }, walk: { speed: 8, alt: 0 }, swing40: { speed: 40, alt: 80 }, swing80: { speed: 80, alt: 120, tether: true },
-    fast120: { speed: 120, alt: 300 }, dive100: { speed: 100, alt: 200, diving: true }, fly: { speed: 50, alt: 200, flying: true },
-    boost: { speed: 90, alt: 200, flying: true, boosting: true }, tether60: { speed: 60, alt: 60, tether: true },
+    fast120: { speed: 120, alt: 300 }, glide50: { speed: 50, alt: 200, gliding: true },
+    glide90: { speed: 90, alt: 200, gliding: true }, tether60: { speed: 60, alt: 60, tether: true },
   }
   const out = []
   for (const [k, s] of Object.entries(states)) {
     const ac = new OfflineAudioContext(2, SR * 5, SR)
     const gr = buildGraph(ac)
     const L = createLayers(ac, gr.amb, gr.sfx)
-    const st = { speed: 0, alt: 0, flying: false, boosting: false, diving: false, tether: false, ...s }
+    const st = { speed: 0, alt: 0, gliding: false, tether: false, ...s }
     L.update(st, 0, 3.7)
     const b = await ac.startRendering()
     out.push({ name: 'layer:' + k, ...measure(b, SR * 3, SR * 5) })
@@ -94,7 +94,7 @@ async function renderMusic() {
   return out
 }
 
-// 60 s worst-case session through the real master chain: music, wind, flight loops and a dense cue schedule.
+// 60 s worst-case session through the real master chain: music, wind, glide loop and a dense cue schedule.
 // Reports the max master peak and the loudest 1 s RMS window.
 async function renderBusy() {
   const dur = 60, ac = new OfflineAudioContext(2, SR * dur, SR)
@@ -104,14 +104,14 @@ async function renderBusy() {
   for (let t = 0; t < dur; t += 0.1) mu.tick(t)
   const L = createLayers(ac, gr.amb, gr.sfx)
   for (let t = 0; t < dur - 0.25; t += 0.25) {
-    const ph = t % 20, flying = ph > 8 && ph < 16
-    L.update({ speed: 70 + 40 * Math.sin(t * 0.4), alt: 150, flying, boosting: flying && ph > 11, diving: ph > 16, tether: !flying && ph < 8 }, t, t)
+    const ph = t % 20, gliding = ph > 8 && ph < 16
+    L.update({ speed: 70 + 40 * Math.sin(t * 0.4), alt: 150, gliding, tether: !gliding && ph < 8 }, t, t)
   }
-  // loops connect and disconnect at once, not on the timeline: end on a flying, tethered frame so both stay in the render
-  L.update({ speed: 70, alt: 150, flying: true, boosting: false, diving: false, tether: true }, dur - 0.25, dur - 0.25)
-  const sched = [[0.55, 'cast', {}], [0.55, 'attach', { speed: 70 }], [1.7, 'release', { speed: 90, quality: 1, gain: 1 }], [2.6, 'perfect', {}], [2.5, 'bolt', {}],
-    [2.5, 'thunder', { dist: 0.2, power: 1, gain: 1.4 }], [6, 'slam', { power: 1 }], [6, 'land', { speed: 60, hard: true }], [3.1, 'ring', { index: 3, total: 8 }],
-    [4.3, 'zip', {}], [4.3, 'zipArrive', {}], [5.2, 'jumpBlast', {}], [7, 'boostStart', {}], [3.7, 'bonk', { speed: 70 }], [9, 'apple', {}]]
+  // loops connect and disconnect at once, not on the timeline: end on a gliding, tethered frame so both stay in the render
+  L.update({ speed: 70, alt: 150, gliding: true, tether: true }, dur - 0.25, dur - 0.25)
+  const sched = [[0.55, 'cast', {}], [0.55, 'attach', { speed: 70 }], [1.7, 'release', { speed: 90, quality: 1, gain: 1 }], [2.6, 'perfect', {}],
+    [2.5, 'thunder', { dist: 0.2, power: 1, gain: 1.4 }], [6, 'crash', { power: 1 }], [6, 'land', { speed: 60, hard: true }], [3.1, 'ring', { index: 3, total: 8 }],
+    [5.2, 'jump', {}], [7, 'glideStart', {}], [3.7, 'bonk', { speed: 70 }], [9, 'apple', {}], [8, 'updraft', {}]]
   let n = 0
   for (const [every, name, o] of sched) for (let t = 1 + (n++ * 0.37) % every; t < dur - 1; t += every) voice(ac, gr, name, o, t)
   const b = await ac.startRendering()
@@ -165,12 +165,12 @@ export async function setup({ camera, events }) {
   const V = (x, y, z) => ({ x, y, z })
   const EV = [
     ['cast', { from: V(0, 0, 0), to: V(30, 40, -40) }], ['attach', { anchor: V(-40, 60, -30), speed: 55 }], ['release', { quality: 0.7, grade: 'great', speed: 70 }],
-    ['perfect', { speed: 90 }], ['jump', {}], ['land', { speed: 25, hard: false }], ['land', { speed: 70, hard: true }, 'land hard'], ['slam', { power: 1 }],
-    ['flyStart', {}], ['boostStart', {}], ['glideStart', {}], ['diveStart', {}], ['zip', {}], ['bolt', { to: V(200, 0, -300) }, 'bolt far'], ['bolt', { to: V(20, 0, -20) }, 'bolt near'],
-    ['nearMiss', { speed: 80 }], ['stormEmpty', {}], ['stormRestored', {}], ['stormFull', {}],
+    ['perfect', { speed: 90 }], ['jump', {}], ['jump', { grip: true }, 'jump grip'], ['land', { speed: 25, hard: false }], ['land', { speed: 70, hard: true }, 'land hard'],
+    ['crash', { pos: V(0, 0, 0), speed: 30, normal: V(0, 1, 0) }, 'crash soft'], ['crash', { pos: V(0, 0, 0), speed: 70, normal: V(0, 1, 0) }, 'crash hard'],
+    ['bonk', { pos: V(0, 0, 0), speed: 40, normal: V(0, 1, 0) }], ['glideStart', {}], ['updraft', { strength: 1 }], ['castFail', {}], ['hammerCatch', { power: 0.8 }, 'catch'],
     ['ring', { index: 0, total: 8, pos: V(40, 0, 0) }, 'ring 0'], ['ring', { index: 4, total: 8, pos: V(-40, 0, 0) }, 'ring 4'], ['ring', { index: 7, total: 8, pos: V(0, 0, -40) }, 'ring last'],
     ['trialStart', {}], ['trialFinish', { medal: 'bronze' }, 'finish bronze'], ['trialFinish', { medal: 'silver' }, 'finish silver'], ['trialFinish', { medal: 'gold' }, 'finish gold'],
-    ['apple', {}], ['rune', {}], ['beacon', {}], ['saga', { combo: 3 }], ['respawn', {}], ['uiClick', {}], ['uiHover', {}],
+    ['apple', {}], ['respawn', {}], ['uiClick', {}], ['uiHover', {}],
   ]
   for (const [n, d, label] of EV) btn(label || n, () => events.emit(n, d))
   add('<h4>Raw sounds</h4>')
@@ -184,7 +184,6 @@ export async function setup({ camera, events }) {
     s.oninput = () => fn(+s.value); l.appendChild(s); panel.appendChild(l); panel.appendChild(document.createElement('br'))
   }
   slider('speed m/s', 0, 120, 0, (v) => { player.speed = v; player.flatSpeed = v * 0.9 })
-  slider('flow', 0, 1, 0, (v) => { player.flow = v })
   slider('altitude', 0, 800, 100, (v) => { player.altitude = v })
   const chk = (label, fn) => {
     const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'
@@ -192,9 +191,7 @@ export async function setup({ camera, events }) {
   }
   chk('grounded', (v) => { player.grounded = v })
   chk('tether', (v) => { player.anchor = v ? V(0, 80, -40) : null })
-  chk('flying', (v) => { player.flying = v })
-  chk('boosting', (v) => { player.boosting = v })
-  chk('diving', (v) => { player.diving = v })
+  chk('gliding', (v) => { player.mode = v ? 'glide' : 'air' })
   add('<br>')
   btn('trial: countdown 3s', () => { game.trial = { state: 'countdown', countdown: 3, time: 0 }; const t0 = performance.now(); const iv = setInterval(() => { const left = 3 - (performance.now() - t0) / 1000; if (left <= 0) { game.trial.state = 'running'; clearInterval(iv) } else game.trial.countdown = left }, 50) })
   btn('trial: end', () => { game.trial = null })

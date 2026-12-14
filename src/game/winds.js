@@ -153,15 +153,16 @@ function buildColumns(ctx, list) {
         float r = vCol.z, speed = vCol.w;
         float around = vUv.x * 6.2831853 * r; // metres around the column
         float y = vUv.y;                     // metres up the column
-        // dashes ride a helix around the column, each a comet: bright head on top, fading tail below
-        float s = around - y * 0.4 + uTime * speed * 0.12;
-        float lane = fract(s / 12.0);
-        float id = floor(s / 12.0);
-        float p = y / 26.0 - uTime * speed * 0.035 + hash11(id) * 7.0;
-        float f = fract(p);
-        float on = step(0.6, hash11(floor(p) * 7.13 + id * 1.31));
-        float dash = on * smoothstep(0.0, 0.85, f) * (1.0 - smoothstep(0.9, 1.0, f));
-        float streak = exp(-pow((lane - 0.5) * 12.0, 2.0)) * dash;
+        // a few long ribbons wind up around the column like a barber pole, climbing as the air rises
+        float n = max(3.0, floor(6.2831853 * r / 70.0 + 0.5)); // ribbons around
+        float turn = 6.2831853 * r * 1.2;                     // metres of height per full turn
+        float u = vUv.x - y / turn + uTime * speed * 0.6 / turn;
+        float id = floor(u * n);
+        float across = (fract(u * n) - 0.5) * 6.2831853 * r / n; // metres from the ribbon's centre line
+        float streak = exp(-pow(across / 0.8, 2.0));
+        // each ribbon breaks into long wisps that travel with the air
+        float along = y * 0.011 - uTime * speed * 0.009 + hash11(id) * 9.0;
+        streak *= smoothstep(0.3, 0.75, vnoise2(vec2(id * 2.7, along)));
         // soft ends; fade when the eye is inside the column (FX particles take over), far away,
         // and on the silhouette, where the dashes would bunch up into a solid edge
         float ends = smoothstep(0.0, 60.0, y) * smoothstep(0.0, 110.0, vH - y);
@@ -173,7 +174,7 @@ function buildColumns(ctx, list) {
         vec3 c = mix(vec3(1.0, 0.9, 0.72), vec3(0.75, 0.88, 1.0), uNight);
         // a faint glowing body (thickest through the middle, like a shaft of light) carries the dashes
         float body = facing * facing * (0.45 + 0.55 * vnoise2(vec2(around * 0.04, y * 0.012 - uTime * speed * 0.012)));
-        float a = (streak * smoothstep(0.15, 0.6, facing) * 0.55 + 0.11 * body) * ends * inside * far;
+        float a = (streak * smoothstep(0.15, 0.6, facing) * 0.5 + 0.07 * body) * ends * inside * far;
         // fade with the haze like everything else (additive: dim toward nothing)
         float fog = exp(-uFogDensity * dist * 0.75);
         gl_FragColor = vec4(c * a * fog, 1.0);

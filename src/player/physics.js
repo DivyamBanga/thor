@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { player } from './state.js'
 import { api, teleportState } from './api.js'
 import { events } from '../core/events.js'
-import { clamp, smoothstep } from '../core/math.js'
+import { clamp, smoothstep, wrapAngle } from '../core/math.js'
 import { Tether, newSwing, swingTick, gradeRelease, G } from './tether.js'
 import { BOUNDS, START } from '../world/layout.js'
 import { GROUP, groups } from '../physics/rapier.js'
@@ -26,8 +26,10 @@ export const TUNE = {
   jumpV: 12.5, jumpCut: 0.55, coyote: 0.12, buffer: 0.15,
   // air: drag a = -k v|v| (terminal ~75 m/s); steering bends the course, it never brakes
   airDrag: 0.0042, airHop: 8, airCarry: 16, airLean: 12, airTurn: 0.85,
-  // glide: best glide ~8 degrees down at ~28 m/s, stall below 12 m/s
-  glideDrag: 0.0042, glideSlope: 0.14, glideStall: 12, glideLat: 34, glideBrake: 2.8, glideMax: 95,
+  // glide: stall below 12 m/s; looking level settles at ~28 m/s, 8 degrees down. Drag is parasitic (k v^2)
+  // plus induced (c cos^2 / v^2: holding Thor up costs more the slower he flies), so the flattest glide
+  // is at ~18 m/s, slow flight sinks more and fast flight pays for its speed with height
+  glideDrag: 0.0036, glideInduced: 400, glideSlope: 0.14, glideStall: 12, glideLat: 34, glideBrake: 2.8, glideMax: 95,
   swingMax: 62,
   // impacts (speed into the surface, m/s)
   softLand: 14, heavyLand: 21, crash: 33, bonk: 19,
@@ -514,19 +516,27 @@ export function createPhysics({ collision, anchors, input, rapier, getWind }) {
     const stall = 1 - smoothstep(TUNE.glideStall * 0.55, TUNE.glideStall, speed)
     if (stall > 0) { _d.y += (-0.62 - _d.y) * stall; _d.normalize() }
     player.stall = stall
-    // turn toward the course: more authority with speed, limited by how hard the cape can pull
+    // turn toward the course: more authority with speed, limited by how hard the cape can pull.
+    // Heading and pitch turn separately, so a U-turn stays level (a straight blend toward a course
+    // behind Thor would swing him through a dive)
     const dir = speed > 0.5 ? _v.copy(v).divideScalar(speed) : _v.copy(_d)
     const wmax = Math.min(2.4, TUNE.glideLat / Math.max(speed, 6)) * (0.4 + 0.6 * (1 - stall))
-    const ang = dir.angleTo(_d)
+    const yaw0 = Math.atan2(-dir.x, -dir.z), pit0 = Math.asin(clamp(dir.y, -1, 1))
+    const pit1 = Math.asin(clamp(_d.y, -1, 1))
+    const dYaw = wrapAngle(Math.atan2(-_d.x, -_d.z) - yaw0), dPit = pit1 - pit0
+    const ang = Math.hypot(dYaw * Math.cos(pit0), dPit)
     let rate = 0
     if (ang > 1e-4) {
-      const step = Math.min(ang, wmax * dt)
-      dir.lerp(_d, step / ang).normalize()
-      rate = step / dt
+      const k = Math.min(1, (wmax * dt) / ang)
+      const yaw = yaw0 + dYaw * k, pit = pit0 + dPit * k
+      dir.set(-Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit))
+      rate = (ang * k) / dt
     }
-    // speed: gravity along the path, air drag, and the cost of pulling hard
+    // speed: gravity along the path, air drag (parasitic and induced), and the cost of pulling hard
     const k = TUNE.glideDrag * (brake ? TUNE.glideBrake : 1)
-    speed += (-G * dir.y - k * speed * speed - 0.06 * rate * speed) * dt
+    // (a stalled cape holds nothing up, so it pays no induced drag: Thor falls, gains speed and recovers)
+    const induced = TUNE.glideInduced * (1 - dir.y * dir.y) * (1 - stall) / Math.max(speed * speed, 36)
+    speed += (-G * dir.y - k * speed * speed - induced - 0.06 * rate * speed) * dt
     speed = clamp(speed, 3, TUNE.glideMax)
     v.copy(dir).multiplyScalar(speed)
     st.follow.active = false

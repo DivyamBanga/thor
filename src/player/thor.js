@@ -3,6 +3,8 @@
 // Reads src/player/state.js every rendered frame. Pure procedural rigid-bone rig (no skinning): every bone
 // owns one merged mesh, all sharing one world material (1 draw call per bone).
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GeoBuilder, resolveStyle } from '../world/builder.js'
 import { KIND, worldMaterial } from '../render/materials.js'
 import { U } from '../render/uniforms.js'
@@ -1028,6 +1030,37 @@ export function createThor(ctx) {
   root.add(cape.mesh)
   scene.add(root)
 
+  // ---- the modelled body and hammer (tools/blender/models). They are skinned to the same skeleton,
+  // so the procedural bones above keep driving them; the procedural meshes show until they load.
+  const skin = [] // [model bone, rig bone]
+  let skinRoot = null, skinPelvis = null, runeMat = null
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const base = import.meta.env.BASE_URL
+  loader.loadAsync(base + 'assets/models/thor.glb').then((gltf) => {
+    let body = null
+    gltf.scene.traverse((o) => { if (o.isSkinnedMesh) body = o })
+    if (!body) return
+    body.castShadow = true; body.receiveShadow = true
+    body.frustumCulled = false
+    for (const b of body.skeleton.bones) if (bones[b.name]) skin.push([b, bones[b.name]])
+    skinPelvis = body.skeleton.getBoneByName('pelvis')
+    skinRoot = gltf.scene
+    skinRoot.position.set(0, -J.chest[1], 0) // the rig's origin is the chest joint
+    rig.add(skinRoot)
+    for (const name in bones) { const m = bones[name].getObjectByName(name + '-mesh'); if (m) m.visible = false }
+    for (const e of eyes) e.removeFromParent()
+    eyes.length = 0
+  }).catch((e) => console.warn('thor.glb', e))
+  loader.loadAsync(base + 'assets/models/mjolnir.glb').then((gltf) => {
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return
+      o.castShadow = true; o.receiveShadow = true
+      for (const m of [].concat(o.material)) if (m.name === 'rune') runeMat = m
+    })
+    hammer.add(gltf.scene)
+    hmesh.visible = false
+  }).catch((e) => console.warn('mjolnir.glb', e))
+
   // ---- scratch objects (no per-frame allocation)
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3()
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), qRig = new THREE.Quaternion()
@@ -1478,7 +1511,15 @@ export function createThor(ctx) {
     const g = fs.glowEye
     eyeMat.color.setRGB(0.3 + 0.35 * g, 0.55 + 0.65 * g, 0.9 + 0.8 * g)
     eyeMat.opacity = 0.08 + 0.92 * g
-    eyes[0].visible = eyes[1].visible = g > 0.02
+    for (const e of eyes) e.visible = g > 0.02
+    if (runeMat) runeMat.emissiveIntensity = 0.5 + 2.5 * fs.stormP
+
+    // the modelled body follows the rig
+    if (skinRoot) {
+      for (const [b, r] of skin) b.quaternion.copy(r.quaternion)
+      if (skinPelvis) skinPelvis.position.set(0, J.pelvis[1] + F[CH.PELY], 0)
+      skinRoot.updateMatrixWorld(true)
+    }
 
     // hide when the camera is inside him
     if (camera) {

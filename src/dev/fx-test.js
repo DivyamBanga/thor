@@ -1,4 +1,4 @@
-// FX dev harness: ?test=fx  [&fx=tether|bolt|slam|speed|trails|perfect|land|boom|pickup|charge|dive|glide|all]
+// FX dev harness: ?test=fx  [&fx=tether|crash|bonk|speed|perfect|land|getup|catch|pickup|glide|updraft|all]
 // A mock Thor (2 m capsule) + a scripted fake player on Iðavöllr, third-person camera 5.5 m behind.
 // window.__fxTest.fire(name) / .mode(name) let screenshot scripts trigger effects deterministically.
 import { player } from '../player/state.js'
@@ -51,8 +51,6 @@ export async function setup({ THREE, scene, camera, ctx, post, events, renderer 
   P.pos.set(X0, gy(X0, Z0), Z0)
   P.renderPos.copy(P.pos)
   P.facing = 0
-  P.storm = 90
-  P.stormMax = 100
   const prev = new THREE.Vector3().copy(P.pos)
   const anchorPt = new THREE.Vector3()
   const camDir = new THREE.Vector3(0, 0, -1)
@@ -64,9 +62,9 @@ export async function setup({ THREE, scene, camera, ctx, post, events, renderer 
     P.pos.set(X0, gy(X0, Z0), Z0)
     prev.copy(P.pos)
     P.vel.set(0, 0, 0)
-    P.anchor = null; P.casting = 0; P.hammerOut = false; P.zipTarget = null
-    P.flying = P.boosting = P.diving = P.gliding = false
-    P.slamCharge = 0
+    P.anchor = null; P.casting = 0; P.hammerOut = false
+    P.gliding = false; P.glideBlend = 0; P.stall = 0; P.tumbleSpin = 0
+    P.wind.set(0, 0, 0)
     P.grounded = true
     P.mode = 'ground'
     P.frozen = false
@@ -81,21 +79,15 @@ export async function setup({ THREE, scene, camera, ctx, post, events, renderer 
 
   // ---- one-shot triggers ----
   const fires = {
-    bolt() {
-      const t = ahead(60, 14)
-      events.emit('bolt', { from: thor.getHammerHead(new THREE.Vector3()), to: t.clone(), hit: true, normal: new THREE.Vector3(0, 1, 0) })
-    },
-    slam() { events.emit('slam', { pos: ahead(11, 2).clone(), power: 1 }) },
+    crash() { events.emit('crash', { pos: ahead(11, 2).clone(), speed: 60, normal: new THREE.Vector3(0, 1, 0) }) },
+    bonk() { events.emit('bonk', { pos: ahead(6, 1).clone().add(tmp.set(0, 1, 0)), speed: 45, normal: new THREE.Vector3(0, 0, 1) }) },
+    getUp() { events.emit('getUp', { pos: P.renderPos.clone() }) },
+    catch() { events.emit('hammerCatch', { pos: thor.getHand('R', new THREE.Vector3()), power: 0.8 }) },
     perfect() { events.emit('perfect', { speed: 60 }) },
     land() { events.emit('land', { pos: ahead(4).clone(), speed: 30, hard: true }) },
-    boom() { P.vel.set(0, 0, -95); P.speed = 95; events.emit('boostStart', { pos: P.renderPos }) },
     ring() { events.emit('ring', { index: 1, total: 5, split: 0, pos: ahead(9).add(tmp.set(0, 2.5, 0)).clone() }) },
     apple() { events.emit('apple', { id: 1, count: 1, total: 30 }) },
-    beacon() { events.emit('beacon', { id: 1, count: 1, total: 9 }) },
-    charge() { events.emit('stormFull', {}) },
     attach() { events.emit('attach', { anchor: anchorPt.clone(), normal: new THREE.Vector3(0, -1, 0), hand: 'R', speed: 30 }) },
-    zip() { events.emit('zip', { from: P.renderPos.clone().add(tmp.set(0, 1.3, 0)), to: ahead(40).add(tmp.set(0, 8, 0)).clone() }) },
-    nearMiss() { events.emit('nearMiss', { pos: ahead(3, 3).clone(), dist: 1, speed: P.speed }) },
   }
 
   // ---- continuous modes ----
@@ -131,30 +123,25 @@ export async function setup({ THREE, scene, camera, ctx, post, events, renderer 
         break
       }
       case 'idle': break
-      case 'bolt': every('bolt', 2.5); break
-      case 'slam': every('slam', 3); break
+      case 'crash': every('crash', 3); break
+      case 'bonk': every('bonk', 2.5); break
+      case 'getup': every('getUp', 2); break
+      case 'catch': every('catch', 1.5); break
       case 'perfect': every('perfect', 2); break
       case 'land': every('land', 2.2); break
-      case 'charge': every('charge', 3.2); break
-      case 'boom': every('boom', 3); P.speed *= 0.995; break
       case 'pickup': {
-        every('ring', 6, 0.5); every('apple', 6, 2.5); every('beacon', 6, 4.5)
+        every('ring', 4, 0.5); every('apple', 4, 2.5)
         break
       }
-      case 'speed': case 'trails': case 'dive': case 'glide': {
+      case 'speed': case 'glide': case 'updraft': {
         const cyc = T % 6
         if (cyc < dt * 1.5) { P.pos.set(X0, gy(X0, Z0) + 160, Z0); prev.copy(P.pos); camInit = false }
         P.grounded = false
-        if (mode === 'speed') { P.mode = 'air'; P.vel.set(0, -2, -95); P.flying = false; P.storm = 10 }
-        if (mode === 'trails') { P.mode = 'fly'; P.flying = P.boosting = true; P.vel.set(0, 0, -95); P.storm = 90; P.hammerOut = false }
-        if (mode === 'glide') { P.mode = 'glide'; P.gliding = true; P.vel.set(0, -8, -34); P.storm = 5 }
-        if (mode === 'dive') {
-          P.mode = 'dive'; P.diving = true; P.slamCharge = Math.min(1, cyc / 3.5)
-          P.vel.set(0, -40 - 70 * P.slamCharge, -8); P.storm = 60
-        }
+        if (mode === 'speed') { P.mode = 'air'; P.vel.set(0, -2, -95) }
+        if (mode === 'glide') { P.mode = 'glide'; P.gliding = true; P.glideBlend = 1; P.vel.set(0, -8, -34) }
+        if (mode === 'updraft') { P.mode = 'glide'; P.gliding = true; P.glideBlend = 1; P.vel.set(0, 1, -28); P.wind.set(0, 9, 0) }
         P.speed = P.vel.length(); P.flatSpeed = Math.hypot(P.vel.x, P.vel.z)
         P.pos.addScaledVector(P.vel, dt)
-        if (mode === 'speed') every('nearMiss', 2.5)
         break
       }
       default: allScript(T, dt)
@@ -209,39 +196,31 @@ export async function setup({ THREE, scene, camera, ctx, post, events, renderer 
       if (dt > 0) P.vel.copy(P.pos).sub(prev).multiplyScalar(1 / dt)
     } else if (ph === 4) {
       if (enter) {
-        P.anchor = null; P.hammerOut = false; P.mode = 'fly'; P.flying = true
+        P.anchor = null; P.hammerOut = false; P.mode = 'air'
         events.emit('release', { quality: 0.95, grade: 'perfect', speed: P.speed, vel: P.vel.clone() })
         events.emit('perfect', { speed: P.speed })
       }
-      if (T > 6.5 && !P.boosting) { P.boosting = true; P.vel.setLength(Math.max(P.speed, 78)); events.emit('boostStart', { pos: P.pos.clone() }) }
-      const sp = Math.min(105, Math.max(P.speed, 60) + 14 * dt)
+      if (T > 6.5 && !P.gliding) { P.gliding = true; P.glideBlend = 1; P.mode = 'glide'; events.emit('glideStart', { pos: P.pos.clone() }) }
+      if (T > 7.5) P.wind.set(0, 8, 0)
+      const sp = Math.min(70, Math.max(P.speed, 40) + 8 * dt)
       P.vel.setLength(sp)
       P.vel.y += (0.0 - P.vel.y) * Math.min(1, dt * 1.2)
       P.pos.addScaledVector(P.vel, dt)
-      if (T > 7.2 && !P.boltDone) {
-        P.boltDone = true
-        const tx = P.pos.x + 6, tz = P.pos.z - 70
-        events.emit('bolt', { from: thor.getHammerHead(hv).clone(), to: new THREE.Vector3(tx, gy(tx, tz), tz), hit: true, normal: new THREE.Vector3(0, 1, 0) })
-      }
-      if (T > 8.3 && !P.missDone) { P.missDone = true; events.emit('nearMiss', { pos: P.pos.clone().add(tmp.set(3, -1, -6)), dist: 1, speed: P.speed }) }
-      if (T > 8.8 && !P.chargeDone) { P.chargeDone = true; events.emit('stormFull', {}) }
     } else if (ph === 5) {
-      if (enter) { P.mode = 'dive'; P.diving = true; P.flying = P.boosting = false; P.vel.set(0, -30, -26) }
-      P.slamCharge = Math.min(1, (T - 9.4) / 1.4)
-      P.vel.y = Math.max(-115, P.vel.y - 85 * dt)
+      if (enter) { P.mode = 'air'; P.gliding = false; P.glideBlend = 0; P.wind.set(0, 0, 0); P.vel.set(0, -30, -26) }
+      P.vel.y = Math.max(-80, P.vel.y - 60 * dt)
       P.pos.addScaledVector(P.vel, dt)
       if (P.pos.y <= ground) {
         P.pos.y = ground
-        P.diving = false; P.mode = 'slam'; P.grounded = true; P.vel.set(0, 0, 0)
-        events.emit('slam', { pos: P.pos.clone(), power: P.slamCharge })
-        events.emit('land', { pos: P.pos.clone(), speed: 100, hard: true })
-        P.slamCharge = 0
+        const sp = P.vel.length()
+        P.mode = 'tumble'; P.grounded = true; P.vel.set(0, 0, 0)
+        events.emit('crash', { pos: P.pos.clone(), speed: sp, normal: new THREE.Vector3(0, 1, 0) })
         phase = 6
         t0 = loopT - 11.0 // jump to the rest phase
       }
     } else {
-      P.mode = 'ground'; P.grounded = true; P.vel.set(0, 0, 0); P.pos.y = ground
-      P.boltDone = P.missDone = P.chargeDone = false
+      P.grounded = true; P.vel.set(0, 0, 0); P.pos.y = ground
+      if (T > 12.4 && P.mode === 'tumble') { P.mode = 'ground'; events.emit('getUp', { pos: P.pos.clone() }) }
       if (T > 13.2) { phase = 6; t0 = loopT - 0.0; reset() }
     }
   }
